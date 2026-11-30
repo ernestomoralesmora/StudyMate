@@ -1,7 +1,7 @@
 """Panel principal: el zoo (un recinto por asignatura), la última sesión y empezar a estudiar."""
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QInputDialog, QMessageBox, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
@@ -89,11 +89,27 @@ class TarjetaRecinto(QFrame):
         cabecera.setSpacing(8)
         cabecera.addWidget(AnimalIcono(r.especie, 28))
         textos = QVBoxLayout()
-        nombre = etiqueta(r.asignatura, "cifra", ajustar=True)
+        textos.setSpacing(2)
+        # El nombre ocupa SIEMPRE dos líneas (aunque sea corto) y, si no cabe, se
+        # corta con «…»: así todas las tarjetas miden lo mismo.
+        nombre = etiqueta("", "cifra", ajustar=True)
         nombre.setTextFormat(Qt.PlainText)
         nombre.setStyleSheet("font-size: 15px;")
+        letra = QFont(nombre.font())
+        letra.setPixelSize(15)
+        letra.setBold(True)
+        medida = QFontMetrics(letra)
+        ancho_texto = ANCHO_TARJETA - 24 - 28 - 8  # márgenes, icono y separación
+        nombre.setText(en_dos_lineas(r.asignatura, medida, ancho_texto))
+        nombre.setFixedHeight(medida.lineSpacing() * 2 + 2)
+        nombre.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        nombre.setToolTip(r.asignatura)
         textos.addWidget(nombre)
-        textos.addWidget(etiqueta(f"{r.animal.habitat} · {r.describir_animales()}", "nota"))
+        detalle = f"{r.animal.habitat} · {r.describir_animales()}"
+        linea = etiqueta(detalle, "nota", ajustar=False)
+        linea.setText(QFontMetrics(linea.font()).elidedText(detalle, Qt.ElideRight, ancho_texto))
+        linea.setToolTip(detalle)
+        textos.addWidget(linea)
         cabecera.addLayout(textos, 1)
         cuerpo.addLayout(cabecera)
 
@@ -129,6 +145,22 @@ class TarjetaRecinto(QFrame):
         cuerpo.addWidget(estudiar)
         cuerpo.addLayout(acciones)
         capa.addLayout(cuerpo)
+
+
+def en_dos_lineas(texto: str, medida: QFontMetrics, ancho: int) -> str:
+    """Parte el texto en dos líneas como mucho (por palabras); lo que sobra, con «…»."""
+    lineas, actual = [], ""
+    for palabra in texto.split():
+        prueba = f"{actual} {palabra}".strip()
+        if medida.horizontalAdvance(prueba) <= ancho or not actual:
+            actual = prueba
+        else:
+            lineas.append(actual)
+            actual = palabra
+    lineas.append(actual)
+    if len(lineas) > 2:
+        lineas = [lineas[0], " ".join(lineas[1:])]
+    return "\n".join(medida.elidedText(l, Qt.ElideRight, ancho) for l in lineas)
 
 
 class PantallaInicio(Pagina):
