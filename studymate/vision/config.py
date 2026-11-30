@@ -80,6 +80,32 @@ INTENTOS_BUSCAR_APARCADO = 30   # ...en como mucho estos análisis (unos 45 s)
 PERIODO_BUSQUEDA_APARCADO_S = 1.5  # cada cuánto se busca en toda la imagen
 LADO_BUSQUEDA_APARCADO = 320    # al buscarlo, la imagen se recorre en cuadros de este lado
 # Si aun así no lo encuentra, en la prueba de cámara se puede marcar a mano (tecla M).
+
+# Cómo se sabe si el móvil está en su sitio:
+#   "zona":     receta de Laura (30/11, vision/zona_movil.py): zona fija con o sin
+#               soporte + mano cerca al salir + esperar unos segundos antes de avisar.
+#   "recuadro": versión anterior (aparcado.py): compara la imagen del sitio marcado.
+MODO_SITIO_MOVIL = "zona"
+
+# Zona del móvil. Para mirarla se usa el YOLO más preciso descargado (YOLO26m:
+# YOLO26 es la última versión de Ultralytics, 27/11). Solo analiza un recorte
+# pequeño cada PERIODO_ZONA_S, así que no frena la cámara. Si no está, el de las manos.
+MODELO_ZONA = "yolo_m"
+UMBRAL_ZONA_BUSCAR = 0.40       # puntuación para dar por encontrado el móvil al buscar la zona
+VECES_ZONA_BUSCAR = 2           # veces que se tiene que ver en el mismo sitio al buscarla
+MARGEN_ZONA = 0.35              # la zona es el móvil encontrado con este margen
+UMBRAL_ZONA = 0.30              # YOLO: el móvil está en la zona
+UMBRAL_ZONA_REFERENCIA = 0.50   # YOLO muy seguro: se renueva la imagen de referencia
+PERIODO_ZONA_S = 0.4            # cada cuánto se mira la zona
+VECES_ZONA_AUSENTE = 2          # comprobaciones seguidas sin el móvil: «posible uso» (~0,8 s)
+VECES_ZONA_PRESENTE = 2         # ...y con él: vuelve a estar en su sitio
+MARGEN_MANO_ZONA = 0.50         # una mano «cerca» de la zona: tocando la zona ampliada un 50 %
+VENTANA_MANO_S = 1.5            # la mano cuenta si estaba cerca hasta 1,5 s antes (o después) de salir
+SEGUNDOS_FUERA_AVISO = 1.5      # con mano al salir: «lo ha cogido» tras este tiempo fuera
+                                # (+ el margen de 1,5 s de la máquina: aviso a los ~3 s)
+SEGUNDOS_SIN_MANO_PREGUNTAR = 6.0  # sin mano: si sigue fuera este tiempo, se pregunta
+
+
 PERIODO_APARCADO_S = 1.0        # cada cuánto se comprueba el sitio
 HOLGURA_APARCADO = 0.25         # cuánto se puede haber movido sin contar como "fuera"
 SIMILITUD_APARCADO = 0.60       # parecido mínimo con la imagen guardada al empezar
@@ -96,9 +122,9 @@ DIFERENCIA_PIXEL = 15           # distancia de color (Lab) para contar un píxel
 CAMBIO_MAXIMO_APARCADO = 0.15   # si cambia más de esta fracción de la zona, no está
 CAMBIO_QUIETO = 0.05            # entre dos comprobaciones: la zona está quieta (no pasa una mano)
 FALLOS_PARA_FUERA = 2           # comprobaciones seguidas sin verlo para decir "fuera"
-# Si el móvil no está en su sitio ni en la mano, se pregunta "¿Has cogido el
-# móvil?" tras estos segundos (más rápido que otras dudas, que esperan 15 s).
-MARGEN_MOVIL_FUERA_S = 4.0
+# Si el móvil ha desaparecido de su zona sin que se viera una mano, se pregunta
+# tras estos segundos (además de SEGUNDOS_SIN_MANO_PREGUNTAR, que ya se esperaron).
+MARGEN_MOVIL_FUERA_S = 1.0
 
 # --- Verificador CLIP (rama mejora/clip, en pruebas) --------------------------
 # Qué decide si una detección junto a la mano cuenta como móvil:

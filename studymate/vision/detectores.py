@@ -6,6 +6,7 @@ de las manos o, si no se ven, alrededor de la cara.
 """
 
 import threading
+from pathlib import Path
 import time
 
 import cv2
@@ -17,7 +18,7 @@ from mediapipe.tasks.python import vision as mpv
 from . import config
 from .modelos import ruta_modelo
 from .aparcado import VigilanteMovil
-from .observacion import Dispositivo, Observacion, Recuadro, marcar_cercania
+from .observacion import Dispositivo, Observacion, Recuadro, SitioMovil, marcar_cercania
 
 
 def _opciones_base(nombre: str) -> BaseOptions:
@@ -148,6 +149,21 @@ class _MovilMediapipe:
         self._detector.close()
 
 
+def motor_para_zona(modelo_manos: str, motor_manos):
+    """El YOLO más preciso para la zona del móvil (config.MODELO_ZONA), si está descargado.
+
+    Si es el mismo que el de las manos o no está, se reutiliza el de las manos.
+    """
+    from . import modelos
+    nombre = config.MODELO_ZONA
+    if nombre == modelo_manos or not (Path(modelos.CARPETA) / modelos.MODELOS[nombre][0]).exists():
+        return motor_manos
+    try:
+        return _MovilYolo(nombre)
+    except Exception:  # si no carga, mejor seguir con el de las manos que no detectar
+        return motor_manos
+
+
 class DetectorDispositivos(threading.Thread):
     """Busca el móvil en las zonas indicadas sin bloquear la cámara."""
 
@@ -177,7 +193,15 @@ class DetectorDispositivos(threading.Thread):
         self._ultimo: tuple[float, list[Dispositivo]] = (-1e9, [])
         self.recorte_actual: tuple[int, int, int, int] | None = None
         # Vigila el sitio donde se dejó el móvil (usa el mismo detector).
-        self.vigilante = VigilanteMovil(self._motor.detectar, activo=movil_a_la_vista)
+        self._motor_zona = None
+        if config.MODO_SITIO_MOVIL == "zona":
+            from .zona_movil import VigilanteZona
+            motor_zona = self._motor
+            if movil_a_la_vista:
+                motor_zona = self._motor_zona = motor_para_zona(modelo, self._motor)
+            self.vigilante = VigilanteZona(motor_zona.detectar, activo=movil_a_la_vista)
+        else:
+            self.vigilante = VigilanteMovil(self._motor.detectar, activo=movil_a_la_vista)
         self._ultima_comprobacion = -1e9
 
     def enviar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
@@ -219,6 +243,8 @@ class DetectorDispositivos(threading.Thread):
                     self._procesar(*peticion)
         finally:
             self._motor.cerrar()
+            if self._motor_zona is not None and self._motor_zona is not self._motor:
+                self._motor_zona.cerrar()
 
     def _procesar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
         encontrados = self._buscar_en_zonas(frame_rgb, zonas) if zonas else []
@@ -228,7 +254,15 @@ class DetectorDispositivos(threading.Thread):
         # comprueba su sitio cada PERIODO_APARCADO_S.
         vigilante = self.vigilante
         ahora = time.monotonic()
-        if vigilante.estado.value == "buscando" and config.LOCALIZAR_APARCADO == "automatico":
+        if config.MODO_SITIO_MOVIL == "zona":
+            if vigilante.estado == SitioMovil.BUSCANDO:
+                if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_APARCADO_S:
+                    vigilante.buscar(frame_rgb)
+                    self._ultima_comprobacion = ahora
+            elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_ZONA_S:
+                vigilante.comprobar(frame_rgb, ahora)
+                self._ultima_comprobacion = ahora
+        elif vigilante.estado.value == "buscando" and config.LOCALIZAR_APARCADO == "automatico":
             vigilante.seguir_en_mano(
                 frame_rgb, [(d.puntuacion, d.recuadro) for d in encontrados], manos or []
             )
@@ -341,7 +375,10 @@ class Analizador:
         # Si no vemos ninguna mano, buscamos el móvil alrededor de la cara.
         zonas_busqueda = obs.manos + obs.caras[:1]
         self.dispositivos.enviar(rgb, zonas_busqueda, obs.manos)
-        obs.sitio_movil = self.dispositivos.vigilante.estado
+        vigilante = self.dispositivos.vigilante
+        if hasattr(vigilante, "ver_manos"):  # paso 2 de la receta: ¿mano junto a la zona?
+            vigilante.ver_manos(obs.manos, time.monotonic())
+        obs.sitio_movil = vigilante.estado
 
         obs.dispositivos = self.dispositivos.resultado(time.monotonic())
         marcar_cercania(obs, modo=self.modo_verificacion)

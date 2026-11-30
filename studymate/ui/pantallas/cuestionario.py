@@ -91,8 +91,8 @@ class PantallaCuestionario(Pagina):
         fila.addWidget(self.con_tablet)
         # Dónde va a estar el móvil: dos tarjetas, se elige una.
         self.movil_mesa = OpcionMovil(
-            "📱", "Sobre la mesa, a la vista",
-            "Antes de empezar marcarás dónde está. Si lo coges o lo mueves de ahí, te avisamos.")
+            "📱", "En su zona, a la vista",
+            "Mejor de pie en un soporte; si no, tumbado en la mesa. Si lo coges, te avisamos.")
         self.movil_guardado = OpcionMovil(
             "🎒", "Guardado, fuera de la vista",
             "En la mochila, en otra habitación… Solo se pausa si aparece en tu mano.")

@@ -10,6 +10,7 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
+from studymate.vision import config as config_vision
 from studymate.vision.observacion import SitioMovil
 from studymate.vision.preparacion import Preparacion
 
@@ -58,11 +59,19 @@ class PantallaPreparacion(Pagina):
         self.preparacion = None
         self._ultimo_frame = None
         a_la_vista = self.ventana.perfil.movil_a_la_vista
+        self.con_zona = config_vision.MODO_SITIO_MOVIL == "zona"
         self.camara.permitir_marcar = a_la_vista
         self.camara.set_sitio(None)
         self.camara.set_mensaje("Abriendo la cámara y cargando los modelos…")
         self.empezar.setEnabled(False)
-        if a_la_vista:
+        if a_la_vista and self.con_zona:
+            self.instrucciones.setText(
+                "1. Siéntate como vas a estudiar.\n"
+                "2. Deja el móvil en su zona: mejor de pie en un soporte, de cara a la "
+                "cámara; si no, tumbado en la mesa, donde la cámara lo vea.\n"
+                "3. Espera a que ponga «Móvil en su zona». Si tarda, rodéalo con el ratón.\n"
+                "4. Cuando estés listo, pulsa «Empezar la sesión».")
+        elif a_la_vista:
             self.instrucciones.setText(
                 "1. Siéntate como vas a estudiar.\n"
                 "2. Deja el móvil sobre la mesa, donde se vea en la imagen.\n"
@@ -87,7 +96,21 @@ class PantallaPreparacion(Pagina):
         self._ultimo_frame = inst.frame
         self.camara.set_frame(inst.frame)
 
-        if self.ventana.perfil.movil_a_la_vista:
+        if self.ventana.perfil.movil_a_la_vista and self.con_zona:
+            recuadro = self.ventana.motor.recuadro_aparcado if self.ventana.motor else None
+            if inst.sitio_movil == SitioMovil.EN_SU_SITIO and recuadro:
+                self.camara.set_sitio(recuadro, estilo.ACENTO, "móvil en su zona")
+                self.estado_movil.setText("✓ Móvil en su zona. ¡Listo para empezar! "
+                                          "(Si el recuadro no está bien, vuelve a marcarlo.)")
+            elif inst.sitio_movil != SitioMovil.BUSCANDO and recuadro:
+                self.camara.set_sitio(recuadro, estilo.DUDOSO, "zona vacía")
+                self.estado_movil.setText("No veo el móvil en su zona. Déjalo ahí o vuelve a "
+                                          "marcar la zona con el ratón.")
+            else:
+                self.camara.set_sitio(None)
+                self.estado_movil.setText("Buscando el móvil… Si tarda (sobre todo tumbado), "
+                                          "rodéalo con el ratón.")
+        elif self.ventana.perfil.movil_a_la_vista:
             recuadro = self.ventana.motor.recuadro_aparcado if self.ventana.motor else None
             if inst.sitio_movil in (SitioMovil.EN_SU_SITIO, SitioMovil.FUERA) and recuadro:
                 self.camara.set_sitio(recuadro, estilo.ACENTO, "tu móvil")

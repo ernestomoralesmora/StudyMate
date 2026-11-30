@@ -89,7 +89,7 @@ class MotorDeteccion(threading.Thread):
         escritor = csv.writer(archivo)
         escritor.writerow(["t", "en_sesion", "estado", "candidato", "sitio_movil", "caras", "manos",
                            "movil_mano", "descartados", "yolo_sitio", "parecido", "cambio",
-                           "quietas", "vacio_aprendido", "recuadro_sitio"])
+                           "quietas", "vacio_aprendido", "recuadro_sitio", "fuera_s", "mano_al_salir"])
         return archivo, escritor
 
     def _apuntar(self, escritor, t: float, obs: Observacion, candidato) -> None:
@@ -104,6 +104,8 @@ class MotorDeteccion(threading.Thread):
             f"{v.ultimo_cambio:.2f}" if v else "", v._quietas if v else "",
             int(v is not None and v.vacio is not None),
             "" if not (v and v.recuadro) else " ".join(f"{c:.0f}" for c in v.recuadro),
+            f"{v.segundos_fuera(time.monotonic()):.1f}" if v and hasattr(v, "segundos_fuera") else "",
+            int(bool(getattr(v, "mano_al_salir", False))),
         ])
 
     def _bucle(self, camara: Camara, analizador: Analizador) -> None:
@@ -130,7 +132,9 @@ class MotorDeteccion(threading.Thread):
 
             with self._cerrojo:
                 if self.en_sesion:
-                    fuera = obs.sitio_movil == SitioMovil.FUERA
+                    # Móvil desaparecido sin mano: ya se ha esperado en zona_movil.py,
+                    # así que se pregunta en seguida, aunque se preguntara hace poco.
+                    fuera = obs.sitio_movil in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO)
                     self.maquina.actualizar(
                         candidato, ahora,
                         margen_dudoso_s=config.MARGEN_MOVIL_FUERA_S if fuera else None,
@@ -186,7 +190,7 @@ class MotorDeteccion(threading.Thread):
             analizador = getattr(self, "_analizador", None)
             if estaba_estudiando and analizador is not None:
                 vigilante = analizador.dispositivos.vigilante
-                if vigilante.estado == SitioMovil.FUERA:
+                if vigilante.estado in (SitioMovil.POSIBLE_USO, SitioMovil.FUERA, SitioMovil.DESAPARECIDO):
                     vigilante.desactivar()
             maquina.confirmar(
                 Estado.ESTUDIANDO if estaba_estudiando else Estado.AUSENTE,
@@ -198,7 +202,8 @@ class MotorDeteccion(threading.Thread):
         (solo la mano) y sale de «Usando el móvil» en cuanto se le vea estudiando."""
         with self._cerrojo:
             v = self.vigilante
-            if v is not None and v.estado == SitioMovil.FUERA:
+            if v is not None and v.estado in (SitioMovil.POSIBLE_USO, SitioMovil.FUERA,
+                                              SitioMovil.DESAPARECIDO):
                 v.desactivar()
 
     def marcar_movil(self, frame_bgr, recuadro) -> None:
@@ -213,6 +218,8 @@ class MotorDeteccion(threading.Thread):
             v = self.vigilante
             if v is not None and v.estado == SitioMovil.BUSCANDO:
                 v.estado = SitioMovil.NO_ENCONTRADO  # no lo marcó: solo se vigila la mano
+            elif v is not None and hasattr(v, "al_empezar_sesion"):
+                v.al_empezar_sesion()
             self.temporizador.reiniciar_reloj()
             self.en_sesion = True
 

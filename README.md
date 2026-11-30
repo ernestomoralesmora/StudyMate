@@ -46,7 +46,7 @@ Recorrido:
 3. **Zoo:** un recinto pequeño por asignatura con su avance.
 4. **Nueva sesión:** se elige el animal de la asignatura → **cuestionario de esa asignatura**
    (sus temas, que se pueden ampliar; se proponen las respuestas de su última sesión) →
-   **plan** → **preparación** sin cuenta atrás (marcar el móvil y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
+   **plan** → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
    test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
 
 5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el asistente prepara
@@ -172,7 +172,30 @@ Para comparar con los detectores de MediaPipe, los dos scripts de prueba admiten
 **Privacidad:** los fotogramas se procesan en memoria. No se guardan ni se envían a
 internet.
 
-### Móvil aparcado (idea de la profesora)
+### Zona del móvil (receta de Laura Villa, 30/11)
+
+El estudiante deja el móvil en una **zona fija** de la mesa: mejor **de pie en un soporte, de
+cara a la cámara** (YOLO lo reconoce mucho mejor), o tumbado si no hay soporte
+(`MODO_SITIO_MOVIL = "zona"`, `vision/zona_movil.py`):
+
+1. **Zona fija.** En la preparación se busca el móvil solo (o se rodea con el ratón). Está en
+   la zona si YOLO lo ve dentro o si la zona se ve igual que al empezar (comparación en color).
+   Si desaparece, solo es un **«posible uso»**: no se avisa.
+2. **Mano cerca al salir.** Si había una mano junto a la zona justo cuando desapareció, es que
+   **lo han cogido**; si no, puede ser que se haya movido un poco o un fallo de YOLO.
+3. **Esperar antes de avisar.** Con mano: «Usando el móvil» y aviso cuando lleva fuera 1,5 s
+   (+1,5 s de margen: unos 3 s). Sin mano: si sigue fuera 6 s, se pregunta «¿Sigues
+   estudiando?». Si YOLO ve el móvil en la mano varias imágenes seguidas, también cuenta.
+
+Para mirar la zona se usa el YOLO más preciso descargado (`MODELO_ZONA = "yolo_m"`, YOLO26m).
+
+| Prueba | Orden |
+|---|---|
+| Sin cámara | `python -m studymate.vision.pruebas.prueba_zona` |
+| En directo | `python -m studymate.vision.pruebas.prueba_zona --camara` |
+| Comparar YOLO n/s/m | `python -m studymate.vision.pruebas.prueba_zona --camara --comparar` |
+
+### Antes: móvil tumbado en la mesa (modo `"recuadro"`, ya no se usa por defecto)
 
 Reconocer el móvil en la mano falla porque la mano tapa la mitad y lo que queda se parece
 a un típex. Sobre la mesa se ve entero, así que:

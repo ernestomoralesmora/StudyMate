@@ -119,22 +119,25 @@ class PantallaSesion(Pagina):
         if sitio == SitioMovil.EN_SU_SITIO and recuadro:
             self.camara.set_sitio(recuadro, estilo.ACENTO, "móvil en su sitio")
             self.sitio.setText("📱 Tu móvil está en su sitio.")
-        elif sitio == SitioMovil.FUERA and recuadro:
+        elif sitio == SitioMovil.POSIBLE_USO and recuadro:
+            self.camara.set_sitio(recuadro, estilo.DUDOSO, "¿y el móvil?")
+            self.sitio.setText("📱 Tu móvil no está en su zona. Si lo dejas otra vez, no pasa nada.")
+        elif sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO) and recuadro:
             self.camara.set_sitio(recuadro, estilo.MOVIL, "¡no está!")
-            self.sitio.setText("📱 Tu móvil no está en su sitio: el tiempo se para hasta que lo dejes.")
-            if self._sitio_anterior != SitioMovil.FUERA:
-                QApplication.beep()  # la alarma, al cogerlo
+            self.sitio.setText("📱 Tu móvil no está en su zona: el tiempo se para hasta que lo dejes.")
+            if sitio == SitioMovil.FUERA and self._sitio_anterior != SitioMovil.FUERA:
+                QApplication.beep()  # la alarma, al confirmar que lo ha cogido
         else:
             self.camara.set_sitio(None)
             self.sitio.setText("Se vigila el móvil en tus manos." if sitio != SitioMovil.SIN_USAR
                                else "")
 
-        self.guardado.setVisible(sitio == SitioMovil.FUERA)
+        self.guardado.setVisible(sitio in (SitioMovil.POSIBLE_USO, SitioMovil.FUERA, SitioMovil.DESAPARECIDO))
         self._sitio_anterior = sitio
         duda = inst.estado == Estado.DUDOSO and inst.esperando_confirmacion
         if duda and not self._banner_visible:
-            if sitio == SitioMovil.FUERA:
-                self.pregunta.setText("Tu móvil no está en su sitio. ¿Sigues estudiando?")
+            if sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO):
+                self.pregunta.setText("Tu móvil no está en su zona. ¿Sigues estudiando?")
                 QApplication.beep()  # la alarma
             else:
                 self.pregunta.setText("No te veo bien. ¿Sigues estudiando?")
