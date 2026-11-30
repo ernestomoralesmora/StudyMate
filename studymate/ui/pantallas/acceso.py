@@ -89,10 +89,10 @@ class PantallaAcceso(Pagina):
         )
 
         # --- Crear cuenta ------------------------------------------------------------------
-        self.nombre = _entrada("Por ejemplo, Pablo")
-        self.nuevo_usuario = _entrada("Por ejemplo, pablo")
+        self.nombre = _entrada("Tu nombre")
+        self.nuevo_usuario = _entrada("Nombre de usuario")
         self.nueva = _entrada("Contraseña", contrasena=True)
-        self.repetir = _entrada("Otra vez", contrasena=True)
+        self.repetir = _entrada("Repite la contraseña", contrasena=True)
         siguiente = [self.nombre, self.nuevo_usuario, self.nueva, self.repetir]
         for actual, proximo in zip(siguiente, siguiente[1:]):
             actual.returnPressed.connect(proximo.setFocus)

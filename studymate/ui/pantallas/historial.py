@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from studymate.gamificacion import zoo as z
 from studymate.sesion.historial import cargar_historial, estadisticas, minutos_por_dia
 
 from .. import estilo
@@ -65,6 +66,7 @@ class PantallaHistorial(Pagina):
     def __init__(self, ventana):
         super().__init__(ventana)
         self.cifras = {}
+        self.asignaturas: list[str] = []  # las del zoo ahora mismo
         rejilla = QGridLayout()
         rejilla.setHorizontalSpacing(24)
         for i, (clave, texto) in enumerate([("sesiones", "sesiones"), ("minutos_total", "min en total"),
@@ -116,8 +118,10 @@ class PantallaHistorial(Pagina):
         capa.addLayout(fila)
 
     def al_mostrar(self) -> None:
-        todas = cargar_historial(self.ventana.carpeta)
-        asignaturas = sorted({r.asignatura for r in todas if r.asignatura})
+        # Solo las asignaturas que hay AHORA en el zoo (en su orden). Las sesiones de
+        # asignaturas quitadas siguen guardadas, pero no se muestran.
+        self.asignaturas = [r.asignatura for r in z.cargar(self.ventana.carpeta).recintos]
+        asignaturas = self.asignaturas
         self.filtro.blockSignals(True)
         self.filtro.clear()
         self.filtro.addItem("Todas", "")
@@ -129,7 +133,7 @@ class PantallaHistorial(Pagina):
     def _pintar(self) -> None:
         elegida = self.filtro.currentData() or ""
         historial = [r for r in cargar_historial(self.ventana.carpeta)
-                     if not elegida or r.asignatura == elegida]
+                     if r.asignatura == elegida or (not elegida and r.asignatura in self.asignaturas)]
         e = estadisticas(historial)
         for clave, cifra in self.cifras.items():
             valor = e[clave]
