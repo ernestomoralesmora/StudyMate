@@ -62,7 +62,7 @@ cambian con sus propias sesiones. El **historial** se puede ver por asignatura.
 - **Minimizar durante la sesión:** StudyMate se puede minimizar o dejar detrás de otras ventanas
   (se estudie con apuntes, tablet u ordenador) y sigue contando con las mismas reglas (móvil,
   ausencia…). Mientras tanto aparece abajo a la derecha una **ventana pequeña flotante**,
-  estilo Discord (`ui/mini_ventana.py`): el compañero, la asignatura, el estado con su color,
+  estilo Discord (`ui/mini_ventana.py`): el compañero, tu cámara en pequeño, la asignatura, el estado con su color,
   el tiempo estudiado y lo que queda. Si hay una duda, se responde ahí mismo (Sí / No); si el
   móvil no está en su zona, aparece «Lo he guardado». Se puede arrastrar y con «↗» o doble
   clic se vuelve a StudyMate. Al llegar el test o el final, StudyMate se abre sola.

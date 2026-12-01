@@ -6,23 +6,63 @@ cámara sigue detectando en su hilo y el tiempo sigue contando con las mismas
 reglas (móvil, ausencia…). Mientras tanto, abajo a la derecha aparece esta
 tarjeta, siempre encima de las demás ventanas y sin quitarles el foco:
 
-    ▌(compañero)  Diseño de Sistemas Interactivos         [↗]
-    ▌             ● Estudiando   00:37:12 · quedan 9 min
-    ▌             ¿Sigues estudiando?   [Sí] [No]      (solo si hay duda)
+    ▌(compañero)  Diseño de Sistemas Interactivos   [↗] ┌────────┐
+    ▌             ● Estudiando   00:37 · quedan 9:12    │ cámara │
+    ▌             ¿Sigues estudiando?   [Sí] [No]       └────────┘
+                  (la última línea, solo si hay duda)
 
 La barra de la izquierda tiene el color del estado. Se puede arrastrar. «↗»
 (o doble clic) vuelve a abrir StudyMate.
 """
 
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
+import cv2
+from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from . import estilo
+from .comun import frame_a_pixmap
 from .companero import Companero
 
-ANCHO = 330
+ANCHO = 450
 MARGEN = 16  # separación del borde de la pantalla
+
+
+class MiniCamara(QWidget):
+    """La cámara del estudiante en pequeño, con el borde del color del estado."""
+
+    LADO = (120, 90)
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(*self.LADO)
+        self._pixmap = None
+        self._color = QColor(estilo.ACENTO)
+        self.setAccessibleName("Tu cámara")
+
+    def set_frame(self, frame_bgr, color: str) -> None:
+        # Se reduce antes de convertirla (el doble para pantallas con escala).
+        pequena = cv2.resize(frame_bgr, (self.LADO[0] * 2, self.LADO[1] * 2), interpolation=cv2.INTER_AREA)
+        self._pixmap = frame_a_pixmap(pequena)
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, _evento):  # noqa: N802 (nombre de Qt)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        camino = QPainterPath()
+        camino.addRoundedRect(r, 8, 8)
+        p.setClipPath(camino)
+        if self._pixmap is not None:
+            p.drawPixmap(r.toRect(), self._pixmap)
+        else:
+            p.fillRect(r, QColor(estilo.SUPERFICIE_2))
+        p.setClipping(False)
+        p.setPen(QPen(self._color, 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(r, 8, 8)
 
 
 class MiniVentana(QWidget):
@@ -82,8 +122,10 @@ class MiniVentana(QWidget):
         capa = QHBoxLayout(self)
         capa.setContentsMargins(18, 10, 10, 10)  # 18: deja sitio a la barra de color
         capa.setSpacing(10)
+        self.camara = MiniCamara()
         capa.addWidget(self.companero, 0, Qt.AlignTop)
         capa.addLayout(textos, 1)
+        capa.addWidget(self.camara, 0, Qt.AlignTop)
 
     @staticmethod
     def _boton(texto, accion, nombre, principal=False):
@@ -102,8 +144,10 @@ class MiniVentana(QWidget):
     # --- Contenido -----------------------------------------------------------------------
     def actualizar(self, asignatura: str, estado: str, estudiado: str, restante: str,
                    pregunta: str | None = None, movil_fuera: bool = False,
-                   nombre: str | None = None, color: str | None = None) -> None:
+                   nombre: str | None = None, color: str | None = None, frame=None) -> None:
         color = color or estilo.COLOR_ESTADO[estado]
+        if frame is not None:
+            self.camara.set_frame(frame, color)
         self._color = QColor(color)
         self.companero.set_estado(estado)
         self.asignatura.setText(self.asignatura.fontMetrics().elidedText(asignatura, Qt.ElideRight, 220))

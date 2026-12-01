@@ -266,11 +266,11 @@ class VentanaPrincipal(QMainWindow):
         if c.fase == Fase.DESCANSO:  # en el descanso no se vigila: solo la cuenta atrás
             self.mini.actualizar(self.asignatura, "ESTUDIANDO", minutos(c.estudiado_s),
                                  f"vuelves en {minutos(c.restante_descanso(time.monotonic()))}",
-                                 nombre="Descanso", color=estilo.CIAN)
+                                 nombre="Descanso", color=estilo.CIAN, frame=inst.frame)
         else:
             self.mini.actualizar(self.asignatura, inst.estado.value, minutos(c.estudiado_s),
                                  f"quedan {minutos(c.restante_bloque_s)}",
-                                 pregunta=pregunta, movil_fuera=fuera and not pregunta)
+                                 pregunta=pregunta, movil_fuera=fuera and not pregunta, frame=inst.frame)
         if not self.mini.isVisible():
             self.mini.mostrar()
 
