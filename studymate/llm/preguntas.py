@@ -19,7 +19,7 @@ import re
 from collections.abc import Callable
 
 NUM_PREGUNTAS = 10  # preguntas del test si no se elige otra cosa
-MIN_PREGUNTAS = 3
+MIN_PREGUNTAS = 5
 MAX_PREGUNTAS = 50
 OPCIONES_PREGUNTAS = (5, 10, 15, 20, 25, 30)  # las que salen en la lista (se puede escribir otra)
 POR_PETICION = 10   # preguntas como mucho en cada petición al modelo

@@ -67,7 +67,7 @@ def main():
     ok("Genera 5 preguntas" in pedidas[2] and "¿Pregunta 19?" in pedidas[2], "la última pide solo 5, sin repetir")
     ok(len({p["enunciado"] for p in preguntas}) == 25, "todas distintas")
     consultar, _ = modelo([[pregunta(i) for i in range(10)]])
-    ok(len(generar_preguntas("Apuntes.", consultar, 1)) == 3, "por debajo del mínimo se hacen 3")
+    ok(len(generar_preguntas("Apuntes.", consultar, 1)) == 5, "por debajo del mínimo se hacen 5")
     print("\nTodas las pruebas pasan.")
 
 

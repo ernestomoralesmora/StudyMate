@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from studymate.gamificacion import zoo as z
-from studymate.llm.preguntas import NUM_PREGUNTAS
+from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS
 
 from ..comun import Pagina, boton, etiqueta, selector_preguntas, tarjeta
 from ..selector_apuntes import SelectorApuntes
@@ -32,7 +32,7 @@ class PantallaPrepararTest(Pagina):
         self.preguntas = selector_preguntas()
         fila_preguntas = QHBoxLayout()
         fila_preguntas.setSpacing(12)
-        titulo_preguntas = etiqueta("¿De cuántas preguntas?", "etiqueta_campo")
+        titulo_preguntas = etiqueta("¿De cuántas preguntas?", "etiqueta_campo", ajustar=False)
         titulo_preguntas.setBuddy(self.preguntas)
         fila_preguntas.addWidget(titulo_preguntas)
         fila_preguntas.addWidget(self.preguntas)
@@ -42,8 +42,8 @@ class PantallaPrepararTest(Pagina):
                        etiqueta("Cada apunte marcado es un tema: las preguntas serán solo sobre "
                                 "los temas que marques.", "nota"),
                        fila_preguntas,
-                       etiqueta("Elige en la lista o escribe el número que quieras "
-                                "(de 3 a 50). Con muchas preguntas tarda un poco más en prepararse.",
+                       etiqueta(f"Elige en la lista o escribe el número que quieras (de {MIN_PREGUNTAS} a "
+                                f"{MAX_PREGUNTAS}). Con muchas preguntas tarda un poco más en prepararse.",
                                 "nota"),
                        self.error, espacio=12, margen=24)
         contenido = QWidget()

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QHBoxLayout, QPlainTextE
 
 from studymate.gamificacion import zoo as z
 from studymate.llm.apuntes import unir
-from studymate.llm.preguntas import NUM_PREGUNTAS
+from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS
 from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, PerfilSesion
 
 from ..comun import ComboSinRueda, Pagina, SelectorMinutos, boton, etiqueta, selector_preguntas, tarjeta
@@ -147,8 +147,8 @@ class PantallaCuestionario(Pagina):
                       "Marca las que quieras. Con tablet, usarla no pausará el tiempo."),
             _pregunta("¿Dónde vas a dejar el móvil?", caja_movil),
             _pregunta("Test", caja_test,
-                      "Elige en la lista o escribe cuántas preguntas quieres. Cada pregunta "
-                      "es un minuto de test dentro del plan."),
+                      f"Elige en la lista o escribe cuántas quieres (de {MIN_PREGUNTAS} a {MAX_PREGUNTAS}). "
+                      "Cada pregunta es un minuto de test dentro del plan."),
             espacio=14, margen=24,
         )
 

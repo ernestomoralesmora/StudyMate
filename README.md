@@ -50,7 +50,7 @@ Recorrido:
    test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
 
 5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el número de preguntas
-   (5, 10, 15, 20, 25, 30 o el que se escriba, de 3 a 50) y el asistente las prepara solo sobre esos temas (hay que marcar al menos uno), sin sesión ni cámara. Su nota cambia el zoo
+   (5, 10, 15, 20, 25, 30 o el que se escriba, de 5 a 50) y el asistente las prepara solo sobre esos temas (hay que marcar al menos uno), sin sesión ni cámara. Su nota cambia el zoo
    igual que la de cualquier test.
 
 Cada asignatura es independiente: sus temas, sus sesiones, su avance y sus animales solo
