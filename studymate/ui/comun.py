@@ -1,9 +1,11 @@
 """Piezas comunes de la interfaz: tarjetas, textos, botones e hilos de trabajo."""
 
 import cv2
-from PySide6.QtCore import QRegularExpression, QThread, Qt, Signal
-from PySide6.QtGui import QImage, QPixmap, QRegularExpressionValidator
-from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, QRegularExpression, QSize, QThread, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegularExpressionValidator
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QFrame, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+
+from . import estilo
 
 
 class Pagina(QWidget):
@@ -154,3 +156,60 @@ class SelectorMinutos(ComboSinRueda):
             self.setCurrentIndex(indice)
         else:
             self.setEditText(f"{minutos} min")
+
+
+class Interruptor(QAbstractButton):
+    """Interruptor tipo móvil (encendido/apagado), con una pequeña animación.
+
+    Funciona como una casilla: se marca con clic, con Espacio o desde una
+    etiqueta asociada, y emite toggled(bool).
+    """
+
+    ANCHO, ALTO = 46, 26
+
+    def __init__(self, marcado: bool = False, nombre: str = ""):
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(marcado)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(self.ANCHO, self.ALTO)
+        self.setAccessibleName(nombre)
+        self._pos = 1.0 if marcado else 0.0  # 0 = izquierda (apagado), 1 = derecha
+        self._animacion = QVariantAnimation(self)
+        self._animacion.setDuration(140)
+        self._animacion.valueChanged.connect(self._mover)
+        self.toggled.connect(self._animar)
+
+    def _animar(self, marcado: bool) -> None:
+        self._animacion.stop()
+        self._animacion.setStartValue(self._pos)
+        self._animacion.setEndValue(1.0 if marcado else 0.0)
+        self._animacion.start()
+
+    def _mover(self, valor) -> None:
+        self._pos = float(valor)
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (nombre de Qt)
+        return QSize(self.ANCHO, self.ALTO)
+
+    def paintEvent(self, _evento):  # noqa: N802 (nombre de Qt)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        encendido = QColor(estilo.ACENTO)
+        apagado = QColor(estilo.BORDE)
+        fondo = QColor(
+            int(apagado.red() + (encendido.red() - apagado.red()) * self._pos),
+            int(apagado.green() + (encendido.green() - apagado.green()) * self._pos),
+            int(apagado.blue() + (encendido.blue() - apagado.blue()) * self._pos),
+        )
+        p.setPen(QPen(QColor(estilo.ACENTO if self.hasFocus() else estilo.BORDE), 1.5))
+        p.setBrush(fondo)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        lado = r.height() - 6
+        x = r.x() + 3 + (r.width() - lado - 6) * self._pos
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#07110D") if self._pos > 0.5 else QColor(estilo.TEXTO_2))
+        p.drawEllipse(QRectF(x, r.y() + 3, lado, lado))
+        p.end()

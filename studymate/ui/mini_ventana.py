@@ -11,6 +11,8 @@ tarjeta, siempre encima de las demás ventanas y sin quitarles el foco:
     ▌             ¿Sigues estudiando?   [Sí] [No]       └────────┘
                   (la última línea, solo si hay duda)
 
+La cámara pequeña solo sale si en la sesión está encendido «Mostrar mi cámara».
+
 La barra de la izquierda tiene el color del estado. Se puede arrastrar. «↗»
 (o doble clic) vuelve a abrir StudyMate.
 """
@@ -25,6 +27,7 @@ from .comun import frame_a_pixmap
 from .companero import Companero
 
 ANCHO = 450
+ANCHO_SIN_CAMARA = ANCHO - 130  # sin la cámara (120) ni su separación (10)
 MARGEN = 16  # separación del borde de la pantalla
 
 
@@ -75,6 +78,7 @@ class MiniVentana(QWidget):
         self._color = QColor(estilo.ACENTO)
         self._arrastre: QPoint | None = None
         self._colocada = False
+        self._con_camara = True
 
         self.companero = Companero("concentrado", lado_minimo=44)
         self.companero.setFixedSize(44, 44)
@@ -142,11 +146,26 @@ class MiniVentana(QWidget):
         return b
 
     # --- Contenido -----------------------------------------------------------------------
+    def mostrar_camara(self, ver: bool) -> None:
+        """Con «Mostrar mi cámara» apagado, la tarjeta sale sin imagen y más estrecha."""
+        if ver == self._con_camara:
+            return
+        self._con_camara = ver
+        self.camara.setVisible(ver)
+        self.setFixedWidth(ANCHO if ver else ANCHO_SIN_CAMARA)
+        self.adjustSize()
+        if not self._arrastrada:
+            self.colocar()
+        elif self.isVisible():  # si la ha movido, se mantiene su borde derecho
+            delta = ANCHO - ANCHO_SIN_CAMARA
+            self.move(self.x() + (delta if not ver else -delta), self.y())
+        self.update()
+
     def actualizar(self, asignatura: str, estado: str, estudiado: str, restante: str,
                    pregunta: str | None = None, movil_fuera: bool = False,
                    nombre: str | None = None, color: str | None = None, frame=None) -> None:
         color = color or estilo.COLOR_ESTADO[estado]
-        if frame is not None:
+        if frame is not None and self._con_camara:
             self.camara.set_frame(frame, color)
         self._color = QColor(color)
         self.companero.set_estado(estado)

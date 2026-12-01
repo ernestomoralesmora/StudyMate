@@ -32,13 +32,24 @@ class CamaraWidget(QWidget):
         self._arrastre = None       # (inicio, actual) en coordenadas del widget
         self._mensaje = "Abriendo la cámara…"
         self._borde = None
+        self._oculta = False        # el estudiante ha elegido no verse (se sigue vigilando)
         self.setAccessibleName("Imagen de la cámara")
 
     # --- Datos que se dibujan --------------------------------------------------
     def set_frame(self, frame_bgr) -> None:
+        if self._oculta:
+            return
         self._tam_frame = (frame_bgr.shape[1], frame_bgr.shape[0])
         self._pixmap = frame_a_pixmap(frame_bgr)
         self._mensaje = ""
+        self.update()
+
+    def set_oculta(self, oculta: bool) -> None:
+        """Deja de enseñar la imagen (la detección sigue igual) y pone un aviso en su sitio."""
+        self._oculta = oculta
+        if oculta:
+            self._pixmap = None
+            self._sitio = None
         self.update()
 
     def set_mensaje(self, texto: str) -> None:
@@ -105,6 +116,10 @@ class CamaraWidget(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(estilo.SUPERFICIE))
         p.drawRoundedRect(area, 14, 14)
+        if self._oculta:
+            self._dibujar_oculta(p, area)
+            p.end()
+            return
         if self._pixmap is not None:
             p.drawPixmap(area.toRect(), self._pixmap)
         if self._mensaje:
@@ -130,3 +145,35 @@ class CamaraWidget(QWidget):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(area.adjusted(2, 2, -2, -2), 12, 12)
         p.end()
+
+    def _dibujar_oculta(self, p: QPainter, area: QRectF) -> None:
+        """Cámara tachada y dos líneas de texto, centradas en el hueco de la imagen."""
+        p.setPen(QPen(QColor(estilo.BORDE), 1.5, Qt.DashLine))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(area.adjusted(1, 1, -1, -1), 14, 14)
+        c = area.center()
+        icono = QColor(estilo.TEXTO_2)
+        p.setPen(QPen(icono, 2.5))
+        cuerpo = QRectF(c.x() - 26, c.y() - 44, 40, 30)
+        p.drawRoundedRect(cuerpo, 6, 6)
+        p.drawEllipse(QPointF(cuerpo.center().x(), cuerpo.center().y()), 7, 7)
+        p.drawLine(QPointF(cuerpo.right() + 3, cuerpo.center().y() - 5),
+                   QPointF(cuerpo.right() + 14, cuerpo.top() + 3))
+        p.drawLine(QPointF(cuerpo.right() + 3, cuerpo.center().y() + 5),
+                   QPointF(cuerpo.right() + 14, cuerpo.bottom() - 3))
+        p.setPen(QPen(QColor(estilo.SUPERFICIE), 6))  # tachado con un "hueco" para que se lea
+        p.drawLine(QPointF(c.x() - 30, c.y() - 50), QPointF(c.x() + 22, c.y() - 8))
+        p.setPen(QPen(icono, 2.5))
+        p.drawLine(QPointF(c.x() - 30, c.y() - 50), QPointF(c.x() + 22, c.y() - 8))
+        fuente = QFont(self.font())
+        fuente.setPixelSize(15)
+        fuente.setBold(True)
+        p.setFont(fuente)
+        p.setPen(QColor(estilo.TEXTO))
+        p.drawText(QRectF(area.x() + 12, c.y() + 2, area.width() - 24, 22), Qt.AlignCenter, "Cámara oculta")
+        fuente.setPixelSize(13)
+        fuente.setBold(False)
+        p.setFont(fuente)
+        p.setPen(QColor(estilo.TEXTO_2))
+        p.drawText(QRectF(area.x() + 16, c.y() + 26, area.width() - 32, 40), Qt.AlignHCenter | Qt.TextWordWrap,
+                   "StudyMate sigue vigilando aunque no te veas.")

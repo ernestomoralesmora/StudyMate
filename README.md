@@ -66,6 +66,10 @@ cambian con sus propias sesiones. El **historial** se puede ver por asignatura.
   el tiempo estudiado y lo que queda. Si hay una duda, se responde ahí mismo (Sí / No); si el
   móvil no está en su zona, aparece «Lo he guardado». Se puede arrastrar y con «↗» o doble
   clic se vuelve a StudyMate. Al llegar el test o el final, StudyMate se abre sola.
+  La ventana flotante solo sale si StudyMate está minimizada o tapada casi entera por otras
+  aplicaciones (`ui/visibilidad.py`); hacer clic en otra ventana con StudyMate a la vista no la saca.
+- **Mostrar mi cámara:** interruptor en la sesión. Apagado, no te ves (ni en la sesión ni en la
+  ventana flotante, que sale más estrecha), pero la detección sigue igual.
 - Sin `GROQ_API_KEY` funciona igual, con el plan básico y sin test.
 - **Apuntes:** en el cuestionario de cada asignatura se pueden subir PDF, Word (.docx) o
   texto. Se quedan guardados en esa asignatura (solo su texto, en
