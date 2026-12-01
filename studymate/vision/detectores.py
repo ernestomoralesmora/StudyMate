@@ -6,6 +6,7 @@ de las manos o, si no se ven, alrededor de la cara.
 """
 
 import threading
+from pathlib import Path
 import time
 
 import cv2
@@ -16,7 +17,8 @@ from mediapipe.tasks.python import vision as mpv
 
 from . import config
 from .modelos import ruta_modelo
-from .observacion import Dispositivo, Observacion, Recuadro, marcar_cercania
+from .aparcado import VigilanteMovil
+from .observacion import Dispositivo, Observacion, Recuadro, SitioMovil, marcar_cercania
 
 
 def _opciones_base(nombre: str) -> BaseOptions:
@@ -48,22 +50,23 @@ def recorte_mano(
 
 
 class _MovilYolo:
-    """YOLO26n exportado a ONNX (herramientas/exportar_yolo.py)."""
+    """YOLO26 (n o s) exportado a ONNX (herramientas/exportar_yolo.py)."""
 
-    LADO = 320
     IDS_COCO = {"cell phone": 67}
 
-    def __init__(self):
+    def __init__(self, nombre: str = "yolo"):
         import onnxruntime as ort
 
         opciones = ort.SessionOptions()
         opciones.intra_op_num_threads = config.HILOS_YOLO
         self._sesion = ort.InferenceSession(
-            ruta_modelo("yolo"),
+            ruta_modelo(nombre),
             opciones,
             providers=["CPUExecutionProvider"],
         )
-        self._entrada = self._sesion.get_inputs()[0].name
+        entrada = self._sesion.get_inputs()[0]
+        self._entrada = entrada.name
+        self.LADO = entrada.shape[2]  # tamaño de entrada con el que se exportó
         self._clases = {self.IDS_COCO[c]: c for c in config.CLASES_DISPOSITIVO}
 
     def detectar(self, recorte_rgb):
@@ -146,14 +149,41 @@ class _MovilMediapipe:
         self._detector.close()
 
 
+def motor_para_zona(modelo_manos: str, motor_manos):
+    """El YOLO más preciso para la zona del móvil (config.MODELO_ZONA), si está descargado.
+
+    Si es el mismo que el de las manos o no está, se reutiliza el de las manos.
+    """
+    from . import modelos
+    nombre = config.MODELO_ZONA
+    if nombre == modelo_manos or not (Path(modelos.CARPETA) / modelos.MODELOS[nombre][0]).exists():
+        return motor_manos
+    try:
+        return _MovilYolo(nombre)
+    except Exception:  # si no carga, mejor seguir con el de las manos que no detectar
+        return motor_manos
+
+
 class DetectorDispositivos(threading.Thread):
     """Busca el móvil en las zonas indicadas sin bloquear la cámara."""
 
-    def __init__(self, modelo: str = config.MODELO_OBJETOS):
+    def __init__(
+        self,
+        modelo: str = config.MODELO_OBJETOS,
+        usar_clip: bool = False,
+        movil_a_la_vista: bool = False,
+    ):
         super().__init__(daemon=True, name="deteccion-movil")
         self.modelo = modelo
+        # CLIP solo se carga si hace falta (tarda unos segundos y ocupa memoria).
+        self._clip = None
+        if usar_clip:
+            from .clip import VerificadorClip
+            self._clip = VerificadorClip()
         self._motor = (
-            _MovilYolo() if modelo == "yolo" else _MovilMediapipe(modelo)
+            _MovilYolo(modelo)
+            if modelo.startswith("yolo")
+            else _MovilMediapipe(modelo)
         )
         self._cerrojo = threading.Lock()
         self._hay_trabajo = threading.Event()
@@ -162,14 +192,29 @@ class DetectorDispositivos(threading.Thread):
         self._siguiente_zona = 0
         self._ultimo: tuple[float, list[Dispositivo]] = (-1e9, [])
         self.recorte_actual: tuple[int, int, int, int] | None = None
+        # Vigila el sitio donde se dejó el móvil (usa el mismo detector).
+        self._motor_zona = None
+        if config.MODO_SITIO_MOVIL == "zona":
+            from .zona_movil import VigilanteZona
+            motor_zona = self._motor
+            if movil_a_la_vista:
+                motor_zona = self._motor_zona = motor_para_zona(modelo, self._motor)
+            self.vigilante = VigilanteZona(motor_zona.detectar, activo=movil_a_la_vista)
+        else:
+            self.vigilante = VigilanteMovil(self._motor.detectar, activo=movil_a_la_vista)
+        self._ultima_comprobacion = -1e9
 
-    def enviar(self, frame_rgb, zonas: list[Recuadro]) -> None:
-        """Deja el fotograma más reciente para analizarlo en segundo plano."""
-        if not zonas:
+    def enviar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
+        """Deja el fotograma más reciente para analizarlo en segundo plano.
+
+        Aunque no haya zonas (manos o cara), el fotograma sirve para vigilar
+        el móvil aparcado.
+        """
+        if not zonas and not self.vigilante.activo:
             return
 
         with self._cerrojo:
-            self._peticion = (frame_rgb, list(zonas))
+            self._peticion = (frame_rgb, list(zonas), list(manos or []))
             self._hay_trabajo.set()
 
     def resultado(self, ahora: float) -> list[Dispositivo]:
@@ -180,7 +225,7 @@ class DetectorDispositivos(threading.Thread):
                 return []
 
             return [
-                Dispositivo(d.clase, d.puntuacion, d.recuadro)
+                Dispositivo(d.clase, d.puntuacion, d.recuadro, prob_clip=d.prob_clip)
                 for d in dispositivos
             ]
 
@@ -198,8 +243,39 @@ class DetectorDispositivos(threading.Thread):
                     self._procesar(*peticion)
         finally:
             self._motor.cerrar()
+            if self._motor_zona is not None and self._motor_zona is not self._motor:
+                self._motor_zona.cerrar()
 
-    def _procesar(self, frame_rgb, zonas: list[Recuadro]) -> None:
+    def _procesar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
+        encontrados = self._buscar_en_zonas(frame_rgb, zonas) if zonas else []
+
+        # Móvil aparcado: al empezar se sigue en la mano hasta que se deja en la
+        # mesa (y, por si acaso, se busca en toda la imagen); después se
+        # comprueba su sitio cada PERIODO_APARCADO_S.
+        vigilante = self.vigilante
+        ahora = time.monotonic()
+        if config.MODO_SITIO_MOVIL == "zona":
+            if vigilante.estado == SitioMovil.BUSCANDO:
+                if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_APARCADO_S:
+                    vigilante.buscar(frame_rgb)
+                    self._ultima_comprobacion = ahora
+            elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_ZONA_S:
+                vigilante.comprobar(frame_rgb, ahora)
+                self._ultima_comprobacion = ahora
+        elif vigilante.estado.value == "buscando" and config.LOCALIZAR_APARCADO == "automatico":
+            vigilante.seguir_en_mano(
+                frame_rgb, [(d.puntuacion, d.recuadro) for d in encontrados], manos or []
+            )
+            # Buscar en toda la imagen es caro (6 cuadros): no en cada pasada,
+            # para que el seguimiento en la mano vaya fluido.
+            if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_APARCADO_S:
+                vigilante.buscar(frame_rgb)
+                self._ultima_comprobacion = ahora
+        elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_APARCADO_S:
+            vigilante.comprobar(frame_rgb)
+            self._ultima_comprobacion = ahora
+
+    def _buscar_en_zonas(self, frame_rgb, zonas: list[Recuadro]) -> list[Dispositivo]:
         alto, ancho = frame_rgb.shape[:2]
         zona = zonas[self._siguiente_zona % len(zonas)]
         self._siguiente_zona += 1
@@ -219,15 +295,31 @@ class DetectorDispositivos(threading.Thread):
             in self._motor.detectar(recorte)
         ]
 
+        # CLIP revisa cada candidato mirando el fotograma completo alrededor.
+        if self._clip is not None:
+            for d in encontrados:
+                d.prob_clip = self._clip.prob_movil(frame_rgb, d.recuadro)
+
         with self._cerrojo:
             self._ultimo = (time.monotonic(), encontrados)
+        return encontrados
 
     def detener(self) -> None:
         self._parar.set()
 
 
 class Analizador:
-    def __init__(self, modelo_movil: str = config.MODELO_OBJETOS):
+    def __init__(
+        self,
+        modelo_movil: str = config.MODELO_OBJETOS,
+        modo_verificacion: str = config.MODO_VERIFICACION,
+        cargar_clip: bool | None = None,
+        movil_a_la_vista: bool = False,
+    ):
+        """`cargar_clip`: None = solo si el modo lo usa; True = siempre (para comparar)."""
+        self.modo_verificacion = modo_verificacion
+        if cargar_clip is None:
+            cargar_clip = "clip" in modo_verificacion
         modo = mpv.RunningMode.VIDEO
 
         self._caras = mpv.FaceDetector.create_from_options(
@@ -246,7 +338,9 @@ class Analizador:
             )
         )
 
-        self.dispositivos = DetectorDispositivos(modelo_movil)
+        self.dispositivos = DetectorDispositivos(
+            modelo_movil, usar_clip=cargar_clip, movil_a_la_vista=movil_a_la_vista
+        )
         self.dispositivos.start()
         self._ultimo_ts = -1
 
@@ -262,19 +356,32 @@ class Analizador:
 
         for d in self._caras.detect_for_video(imagen, ts_ms).detections:
             obs.caras.append(_recuadro(d.bounding_box))
+            obs.confianza_caras.append(d.categories[0].score)
 
         for puntos in self._manos.detect_for_video(imagen, ts_ms).hand_landmarks:
             xs = [p.x * ancho for p in puntos]
             ys = [p.y * alto for p in puntos]
             obs.manos.append((min(xs), min(ys), max(xs), max(ys)))
 
+            # Puntos de MediaPipe: 0 muñeca, 4 pulgar, 8 índice, 9 base del
+            # dedo corazón, 20 meñique. La palma (0-9) sirve de escala.
+            def dist(a: int, b: int) -> float:
+                return float(np.hypot(xs[a] - xs[b], ys[a] - ys[b]))
+
+            palma = dist(0, 9) or 1.0
+            obs.pinza_manos.append(dist(4, 8) / palma)
+            obs.apertura_manos.append(dist(8, 20) / palma)
+
         # Si no vemos ninguna mano, buscamos el móvil alrededor de la cara.
         zonas_busqueda = obs.manos + obs.caras[:1]
-        if zonas_busqueda:
-            self.dispositivos.enviar(rgb, zonas_busqueda)
+        self.dispositivos.enviar(rgb, zonas_busqueda, obs.manos)
+        vigilante = self.dispositivos.vigilante
+        if hasattr(vigilante, "ver_manos"):  # paso 2 de la receta: ¿mano junto a la zona?
+            vigilante.ver_manos(obs.manos, time.monotonic())
+        obs.sitio_movil = vigilante.estado
 
         obs.dispositivos = self.dispositivos.resultado(time.monotonic())
-        marcar_cercania(obs)
+        marcar_cercania(obs, modo=self.modo_verificacion)
         return obs
 
     def cerrar(self) -> None:

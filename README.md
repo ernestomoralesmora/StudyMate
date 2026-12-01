@@ -4,10 +4,10 @@ Proyecto de Diseño de Sistemas Interactivos (UCLM, curso 26/27).
 Autores: Pablo Santillana Fernández y Ernesto Morales Mora.
 
 StudyMate es un compañero de estudio virtual. Usa la cámara para saber si estás
-estudiando y pausa el tiempo cuando no lo haces. Más adelante planificará las sesiones
-con un LLM.
+estudiando y pausa el tiempo cuando no lo haces, y planifica las sesiones con un LLM.
 
-**Estado actual: fase 1 (cámara y temporizador) hecha; fase 2 (LLM) en curso.**
+**Estado actual: las tres fases montadas (cámara, LLM e interfaz PySide6). Queda afinar
+la detección del móvil con pruebas.**
 
 ## Requisitos
 
@@ -30,6 +30,51 @@ Si PowerShell no deja activar el entorno, ejecuta antes
 
 > No instales `opencv-python` además de `opencv-contrib-python` (MediaPipe ya instala
 > este último). Los dos comparten la carpeta `cv2` y se rompen entre sí.
+
+## Ejecutar la aplicación
+
+```powershell
+python -m studymate.main
+```
+
+Recorrido:
+1. **Acceso:** entrar con usuario y contraseña o crear una cuenta. Cada usuario tiene su zoo y
+   sus datos en `studymate/data/usuarios/<usuario>/`. La contraseña no se guarda: solo su
+   huella (PBKDF2-SHA256 con sal). La primera cuenta se queda con los datos de antes.
+2. **La primera vez, crear el zoo:** su nombre (se puede cambiar luego) y las asignaturas,
+   cada una con su animal (uno distinto por asignatura) y, si se quiere, sus temas.
+3. **Zoo:** un recinto pequeño por asignatura con su avance.
+4. **Nueva sesión:** se elige el animal de la asignatura → **cuestionario de esa asignatura**
+   (sus temas, que se pueden ampliar; se proponen las respuestas de su última sesión) →
+   **plan** → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
+   test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
+
+5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el asistente prepara
+   10 preguntas solo sobre esos temas (hay que marcar al menos uno), sin sesión ni cámara. Su nota cambia el zoo
+   igual que la de cualquier test.
+
+Cada asignatura es independiente: sus temas, sus sesiones, su avance y sus animales solo
+cambian con sus propias sesiones. El **historial** se puede ver por asignatura.
+
+- En la sesión, el tiempo del bloque solo avanza mientras estudias. Si hay una duda,
+  aparece una pregunta abajo: botones o teclas **S** / **N**.
+- El test se responde con el ratón o con **A**, **B** y **C**; **Enter** pasa a la siguiente.
+- Sin `GROQ_API_KEY` funciona igual, con el plan básico y sin test.
+- **Apuntes:** en el cuestionario de cada asignatura se pueden subir PDF, Word (.docx) o
+  texto. Se quedan guardados en esa asignatura (solo su texto, en
+  `data/usuarios/<usuario>/apuntes/`) y en cada sesión se marcan los que se van a usar. Un PDF
+  escaneado, que es solo imagen, no sirve. Para el plan y para el test de cada
+  bloque se manda al asistente solo la parte de los apuntes más relacionada con ese tema
+  (`llm/apuntes.py`), porque un temario entero no cabe en una consulta.
+- Usuarios, zoo e historial se guardan en `studymate/data/` (no se suben al repositorio).
+
+Pruebas sin cámara ni ventana de la lógica de la sesión y el historial:
+
+```powershell
+python -m studymate.sesion.pruebas.prueba_sesion
+python -m studymate.llm.pruebas.prueba_preguntas
+python -m studymate.pruebas.prueba_usuarios
+```
 
 ## Ejecutar la prueba de la cámara
 
@@ -82,15 +127,27 @@ cada mano para que salga grande. Con eso, el fotograma sugiere un estado:
 
 Un móvil sobre la mesa, lejos de las manos, no cuenta.
 
-El estado solo cambia cuando la nueva situación se mantiene **3 segundos**. Los cortes
+El estado solo cambia cuando la nueva situación se mantiene **1,5 segundos**. Los cortes
 de menos de 0,5 s (fallos sueltos del detector) no reinician la cuenta.
 
-El temporizador solo suma en ESTUDIANDO. El tiempo en DUDOSO queda pendiente:
+El temporizador solo suma en ESTUDIANDO.
 
-- Si confirmas que estabas estudiando (`S`), se suma.
-- Si dices que no (`N`), se descarta.
-- Si no respondes y la detección vuelve a ESTUDIANDO, se suma. Si pasa a otro estado,
-  se descarta.
+DUDOSO significa que StudyMate te pregunta *¿Sigues estudiando?*. Como la pregunta
+distrae, sale poco:
+
+- Solo se pregunta si la duda dura **15 s** seguidos. Mientras tanto, el estado sigue
+  como estaba.
+- Tras responder, no se vuelve a preguntar en **10 minutos**. Una duda nueva en ese
+  tiempo no cambia el estado.
+
+Qué pasa al responder:
+
+- `S`: pasa a **ESTUDIANDO** y se suma el tiempo pendiente. La respuesta vale mientras
+  siga la misma duda, así que no vuelve a preguntar.
+- `N`: pasa a **AUSENTE**, se pausa y se descuenta el tiempo de duda que ya se había
+  contado. En cuanto vuelva a verte, regresa a ESTUDIANDO.
+- Si no respondes y la detección vuelve a ESTUDIANDO, el pendiente se suma. Si pasa a
+  otro estado, se descarta.
 
 Todos los umbrales están en [`studymate/vision/config.py`](studymate/vision/config.py).
 
@@ -114,6 +171,77 @@ Para comparar con los detectores de MediaPipe, los dos scripts de prueba admiten
 
 **Privacidad:** los fotogramas se procesan en memoria. No se guardan ni se envían a
 internet.
+
+### Zona del móvil (receta de Laura Villa, 30/11)
+
+El estudiante deja el móvil en una **zona fija** de la mesa: mejor **de pie en un soporte, de
+cara a la cámara** (YOLO lo reconoce mucho mejor), o tumbado si no hay soporte
+(`MODO_SITIO_MOVIL = "zona"`, `vision/zona_movil.py`):
+
+1. **Zona fija.** En la preparación se busca el móvil solo (o se rodea con el ratón). Está en
+   la zona si YOLO lo ve dentro o si la zona se ve igual que al empezar (comparación en color).
+   Si desaparece, solo es un **«posible uso»**: no se avisa.
+2. **Mano cerca al salir.** Si había una mano junto a la zona justo cuando desapareció, es que
+   **lo han cogido**; si no, puede ser que se haya movido un poco o un fallo de YOLO.
+3. **Esperar antes de avisar.** Con mano: «Usando el móvil» y aviso cuando lleva fuera 1,5 s
+   (+1,5 s de margen: unos 3 s). Sin mano: si sigue fuera 6 s, se pregunta «¿Sigues
+   estudiando?». Si YOLO ve el móvil en la mano varias imágenes seguidas, también cuenta.
+
+Para mirar la zona se usa el YOLO más preciso descargado (`MODELO_ZONA = "yolo_m"`, YOLO26m).
+
+| Prueba | Orden |
+|---|---|
+| Sin cámara | `python -m studymate.vision.pruebas.prueba_zona` |
+| En directo | `python -m studymate.vision.pruebas.prueba_zona --camara` |
+| Comparar YOLO n/s/m | `python -m studymate.vision.pruebas.prueba_zona --camara --comparar` |
+
+### Antes: móvil tumbado en la mesa (modo `"recuadro"`, ya no se usa por defecto)
+
+Reconocer el móvil en la mano falla porque la mano tapa la mitad y lo que queda se parece
+a un típex. Sobre la mesa se ve entero, así que:
+
+1. En el cuestionario se pregunta si vas a dejar el móvil a la vista (si lo tienes
+   guardado, solo se vigila la mano, como antes).
+2. **Preparación (sin cuenta atrás, el tiempo no cuenta):** la cámara enseña el sitio de estudio; deja
+   el móvil en la mesa donde se vea (por ejemplo, a la izquierda) y arrastra con el ratón
+   un recuadro sobre él. La sesión empieza cuando pulsas «Empezar la sesión» o Enter
+   (si no has marcado el móvil, se vigila solo la mano). Tumbado en la mesa YOLO casi
+   nunca reconoce el móvil, por eso el sitio lo marca el estudiante.
+3. Cada segundo se mira solo ese sitio: se compara con la imagen del principio (parecido)
+   y se mide qué parte de la zona ha cambiado (sirve aunque el recuadro sea más grande
+   que el móvil). Conviene rodear el móvil ajustado.
+   - **En su sitio:** lo que parezca un móvil en la mano se ignora (típex, boli...).
+   - **Fuera de su sitio** y en la mano: USANDO_MOVIL.
+   - **Fuera de su sitio** y no se ve: a los 4 s suena un aviso y pregunta "¿Has cogido el móvil?".
+     Si respondes que sigues estudiando (lo has guardado), deja de vigilar el sitio.
+
+```powershell
+python -m studymate.vision.pruebas.prueba_camara --modelo yolo_s --movil-a-la-vista
+```
+
+Los valores están en `config.py`, apartado "Móvil aparcado".
+
+### Verificador CLIP (en pruebas, rama `mejora/clip`)
+
+YOLO a veces confunde con un móvil un boli, el típex o la cartera. Las reglas de tamaño y
+pinza quitan casi todos esos errores, pero también parte de los aciertos. CLIP (ViT-B/32)
+revisa cada candidato de YOLO comparándolo con frases ("a hand holding a smartphone",
+"a hand holding a pen"...). No hay que entrenar nada, y solo se ejecuta cuando YOLO ve algo
+junto a la mano, así que no baja los fps. La primera vez se descargan ~155 MB de Hugging Face.
+
+Se elige con `MODO_VERIFICACION` en `config.py`: `"reglas"` (por defecto, no carga CLIP),
+`"reglas+clip"` o `"clip"`.
+
+```powershell
+# 1) Comprobar CLIP por separado (tokenizador, tiempo y prueba en directo con objetos)
+python -m studymate.vision.pruebas.prueba_clip --camara
+
+# 2) Comparar las tres variantes en los mismos fotogramas (al salir imprime la tabla)
+python -m studymate.vision.pruebas.prueba_detectores --modelo yolo_s --clip
+```
+
+Haz la prueba 2 una vez usando el móvil y otra con boli, típex o cartera. Con el móvil
+interesa el porcentaje más alto; con lo demás, el más bajo.
 
 ## Fase 2: cuestionario y plan con el LLM
 
@@ -157,27 +285,87 @@ por defecto la siguiente vez.
 > COCO no distingue el móvil de la tablet. Si marcas cualquiera de los dos como permitido,
 > ninguno de los dos pausará el tiempo en esa sesión.
 
+## Gamificación: el zoo (un recinto por asignatura)
+
+La pecera ha evolucionado a un **zoo**: cada asignatura del curso tiene su recinto con un
+animal que elige el estudiante entre **10** (pez, pingüino, león, jirafa, loro, mono,
+tortuga, rana, búho y zorro), uno distinto por asignatura. Cada animal tiene su recinto
+(acuario, polo, sabana, selva, playa, estanque, bosque…). En el panel principal se ve el
+recinto de cada asignatura con su salud (%) y el **avance**: las últimas sesiones
+(color = nota, alto = minutos) y las horas totales.
+
+La **salud es 10 % por animal**: cada recinto empieza con **un animal (10 %)** y llega al
+100 % con 10. Los animales cambian con la **nota de cada test** de esa asignatura, tanto el
+del final de un bloque como el que se hace con «Hacer un test» (nota sobre 10):
+
+| Nota del test | Qué pasa en el recinto |
+|---|---|
+| De 8 a 10 (bien) | llega otro animal: +10 % |
+| De 5 a 7 (normal) | se queda igual |
+| Menos de 5 (suspenso) | se va un animal: −10 % (con 0 %, el recinto se queda vacío y gris) |
+
+La nota y el cambio se ven al acabar el test. Las sesiones no cambian los animales, pero
+se califican y se guardan en el avance de cada asignatura. La puntuación de la sesión parte del **porcentaje del tiempo previsto que se ha estudiado de verdad** y
+resta 8 puntos por cada vez que se coge el móvil y 4 por cada ausencia. El test, si se hace,
+suma como mucho 5. Las sesiones de menos de 5 minutos no cuentan. Al acabar, el resumen
+muestra una **autocrítica** en primera persona: qué ha ido bien y qué mejorar.
+
+- Reglas: `studymate/gamificacion/zoo.py` (la nota y la autocrítica, en `pecera.py`).
+- Dibujo: `studymate/gamificacion/escena_zoo.py` (Python puro; se pinta con QPainter y se
+  puede pasar a SVG).
+- Se guarda en `studymate/data/zoo.json`. Si ya había una pecera, la primera vez pasa a ser
+  el acuario de una asignatura «General».
+
+```powershell
+# Pruebas sin interfaz (y vista previa de los 10 recintos en SVG)
+python -m studymate.gamificacion.pruebas.prueba_zoo --svg recintos_svg
+```
+
 ## Estructura
 
 ```
 studymate/
-├── main.py              # arranca la app (por ahora, la prueba de cámara)
+├── main.py              # arranca la interfaz
+├── usuarios.py          # registro e inicio de sesión (contraseña con PBKDF2), datos por usuario
 ├── vision/
 │   ├── config.py        # umbrales y constantes
 │   ├── camara.py        # captura con OpenCV
 │   ├── modelos.py       # descarga de los modelos de MediaPipe
 │   ├── detectores.py    # cara, manos y móvil con MediaPipe
 │   ├── observacion.py   # qué se ve en un fotograma y qué estado sugiere
-│   ├── estados.py       # máquina de estados con el margen de 3 s
+│   ├── estados.py       # máquina de estados con el margen de 1,5 s
 │   ├── temporizador.py  # cuenta solo en ESTUDIANDO
 │   ├── motor.py         # hilo de detección que une todo lo anterior
+│   ├── aparcado.py      # vigilar el sitio del móvil (idea de la profesora)
+│   ├── preparacion.py   # la preparación antes de la sesión (marcar el móvil)
+│   ├── clip.py          # verificador CLIP (en pruebas, desactivado)
 │   └── pruebas/         # scripts de prueba de cada parte
 ├── llm/
 │   ├── cliente_groq.py  # llamadas a Groq con respuesta JSON por esquema
-│   ├── preguntas.py     # 5 preguntas tipo test por bloque (RF7)
+│   ├── preguntas.py     # 10 preguntas tipo test por bloque (RF7)
 │   ├── cuestionario.py  # cuestionario inicial y perfil de la sesión (RF5, RF11)
 │   ├── plan.py          # plan de bloques, validación y plan básico (RF6, RNF5, RNF8)
 │   └── pruebas/         # pruebas con y sin conexión
-├── ui/                  # fase 3
+├── gamificacion/
+│   ├── zoo.py           # un recinto por asignatura con su animal (10 a elegir)
+│   ├── escena_zoo.py    # dibujo de los recintos y los animales
+│   ├── pecera.py        # nota de la sesión y autocrítica (y la pecera original)
+│   └── pruebas/
+├── sesion/
+│   ├── controlador.py   # bloques y fases (estudio, test, descanso), pausas, resumen
+│   ├── historial.py     # data/historial.json y estadísticas
+│   └── pruebas/
+├── ui/
+│   ├── app.py           # QApplication y estilo
+│   ├── ventana.py       # une las pantallas y lleva la sesión
+│   ├── estilo.py        # colores y hoja de estilo
+│   ├── companero.py     # la cara del logo con expresiones
+│   ├── camara_widget.py # imagen de la cámara y marcar el móvil con el ratón
+│   ├── zoo_widget.py    # un recinto del zoo animado y el icono de cada animal
+│   ├── dialogo_asignatura.py  # añadir una asignatura y elegir su animal
+│   ├── pintar.py        # pinta con QPainter las figuras de las escenas
+│   └── pantallas/       # acceso, bienvenida (crear el zoo), zoo, elegir asignatura,
+│                        # cuestionario, plan, preparación, sesión, test, descanso,
+│                        # resumen e historial
 └── data/                # perfil e historial (JSON, no se suben)
 ```
