@@ -1,14 +1,15 @@
 """Hacer un test directamente (sin sesión de estudio): se eligen los apuntes de la
-asignatura y el asistente prepara 10 preguntas sobre ellos. No usa la cámara ni
-cambia el zoo."""
+asignatura y cuántas preguntas quieres (5, 10, 15… o las que escribas), y el
+asistente las prepara sobre esos apuntes. No usa la cámara. La nota cambia el zoo
+de la asignatura."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from studymate.gamificacion import zoo as z
-from studymate.llm.preguntas import NUM_PREGUNTAS
+from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS
 
-from ..comun import Pagina, boton, etiqueta, tarjeta
+from ..comun import Pagina, boton, etiqueta, selector_preguntas, tarjeta
 from ..selector_apuntes import SelectorApuntes
 from ..zoo_widget import AnimalIcono
 
@@ -23,15 +24,27 @@ class PantallaPrepararTest(Pagina):
         cabecera.addWidget(self.icono)
         textos = QVBoxLayout()
         textos.addWidget(self.titulo)
-        textos.addWidget(etiqueta(f"Elige de qué apuntes quieres el test: {NUM_PREGUNTAS} preguntas, "
-                                  "respondiendo con el ratón o con A, B y C.", "subtitulo"))
+        textos.addWidget(etiqueta("Elige de qué apuntes y de cuántas preguntas quieres el test. "
+                                  "Se responde con el ratón o con A, B y C.", "subtitulo"))
         cabecera.addLayout(textos, 1)
 
         self.selector = SelectorApuntes()
+        self.preguntas = selector_preguntas()
+        fila_preguntas = QHBoxLayout()
+        fila_preguntas.setSpacing(12)
+        titulo_preguntas = etiqueta("¿De cuántas preguntas?", "etiqueta_campo", ajustar=False)
+        titulo_preguntas.setBuddy(self.preguntas)
+        fila_preguntas.addWidget(titulo_preguntas)
+        fila_preguntas.addWidget(self.preguntas)
+        fila_preguntas.addStretch()
         self.error = etiqueta("", "error")
-        caja = tarjeta(etiqueta("¿Sobre qué quieres el test?", None), self.selector,
+        caja = tarjeta(etiqueta("¿Sobre qué quieres el test?", "etiqueta_campo"), self.selector,
                        etiqueta("Cada apunte marcado es un tema: las preguntas serán solo sobre "
                                 "los temas que marques.", "nota"),
+                       fila_preguntas,
+                       etiqueta(f"Elige en la lista o escribe el número que quieras (de {MIN_PREGUNTAS} a "
+                                f"{MAX_PREGUNTAS}). Con muchas preguntas tarda un poco más en prepararse.",
+                                "nota"),
                        self.error, espacio=12, margen=24)
         contenido = QWidget()
         capa_contenido = QVBoxLayout(contenido)
@@ -60,6 +73,8 @@ class PantallaPrepararTest(Pagina):
         self.icono.set_especie(recinto.especie)
         self.titulo.setText(f"Test de {recinto.asignatura}")
         self.selector.cargar(self.ventana.carpeta, recinto.asignatura)
+        # Se propone el número del último test de esta asignatura.
+        self.preguntas.setValue(recinto.ultimo_cuestionario.get("preguntas_test_libre", NUM_PREGUNTAS))
         self.error.setText("")
         self.empezar.setFocus()
 
@@ -70,4 +85,8 @@ class PantallaPrepararTest(Pagina):
                                + ("Marca al menos uno." if self.selector.hay_apuntes()
                                   else "Sube primero los apuntes del tema."))
             return
-        self.ventana.empezar_test_libre(elegidos)
+        cuantas = self.preguntas.value()
+        zoo = z.cargar(self.ventana.carpeta)
+        zoo.recinto(self.ventana.asignatura).ultimo_cuestionario["preguntas_test_libre"] = cuantas
+        z.guardar(zoo, self.ventana.carpeta)
+        self.ventana.empezar_test_libre(elegidos, cuantas)

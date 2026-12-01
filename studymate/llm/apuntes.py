@@ -155,8 +155,13 @@ def para_plan(apuntes: str, temas: list[str]) -> str:
     return seleccionar(apuntes, " ".join(temas), MAX_PLAN)
 
 
-def para_test(apuntes: str, tema: str, objetivo: str) -> str:
-    return seleccionar(apuntes, f"{tema} {objetivo}", MAX_TEST)
+def para_test(apuntes: str, tema: str, objetivo: str, preguntas: int = 10) -> str:
+    return seleccionar(apuntes, f"{tema} {objetivo}", limite_test(preguntas))
+
+
+def limite_test(preguntas: int) -> int:
+    """Caracteres de apuntes para un test: más preguntas, más apuntes (hasta el triple)."""
+    return MAX_TEST * min(3, max(1, -(-preguntas // 10)))
 
 
 # --- Apuntes guardados de cada asignatura ----------------------------------------------

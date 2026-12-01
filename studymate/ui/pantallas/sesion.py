@@ -6,7 +6,7 @@ botones o con las teclas S y N. Si el móvil se mueve de su sitio, suena un avis
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMessageBox,
                                QProgressBar, QVBoxLayout)
 
 from studymate.vision.estados import Estado
@@ -14,7 +14,7 @@ from studymate.vision.observacion import SitioMovil
 
 from .. import estilo
 from ..camara_widget import CamaraWidget
-from ..comun import Pagina, boton, etiqueta, minutos, tarjeta
+from ..comun import Interruptor, Pagina, boton, etiqueta, minutos, tarjeta
 from ..companero import Companero
 
 
@@ -31,6 +31,9 @@ class PantallaSesion(Pagina):
         textos = QVBoxLayout()
         textos.addWidget(self.bloque)
         textos.addWidget(self.objetivo)
+        self.pista = etiqueta("Puedes minimizar StudyMate: seguirá contando y verás una ventana "
+                              "pequeña abajo a la derecha.", "nota")
+        textos.addWidget(self.pista)
         cabecera.addLayout(textos, 1)
         cabecera.addWidget(boton("Terminar la sesión", "peligro", self._terminar), 0, Qt.AlignTop)
 
@@ -51,15 +54,34 @@ class PantallaSesion(Pagina):
 
         # Columna de la cámara.
         self.camara = CamaraWidget(permitir_marcar=False)
-        self.ver_camara = QCheckBox("Ver la cámara")
-        self.ver_camara.setChecked(True)
-        self.ver_camara.toggled.connect(self.camara.setVisible)
+        # Interruptor para verse o no (la detección sigue igual). También decide si la
+        # ventana flotante enseña la cámara al minimizar.
+        self.ver_camara = Interruptor(True, "Mostrar mi cámara")
+        self.ver_camara.toggled.connect(self._cambiar_camara)
+        titulo_ver = etiqueta("Mostrar mi cámara", "etiqueta_campo")
+        titulo_ver.setBuddy(self.ver_camara)
+        self.explica_ver = etiqueta("", "nota")
+        textos_ver = QVBoxLayout()
+        textos_ver.setSpacing(2)
+        textos_ver.addWidget(titulo_ver)
+        textos_ver.addWidget(self.explica_ver)
+        self.fila_ver = QFrame()
+        self.fila_ver.setObjectName("fila_interruptor")
+        self.fila_ver.setCursor(Qt.PointingHandCursor)
+        self.fila_ver.mousePressEvent = lambda _e: self.ver_camara.toggle()
+        fila = QHBoxLayout(self.fila_ver)
+        fila.setContentsMargins(14, 10, 14, 10)
+        fila.setSpacing(12)
+        fila.addWidget(etiqueta("📷", "icono_fila"))
+        fila.addLayout(textos_ver, 1)
+        fila.addWidget(self.ver_camara, 0, Qt.AlignVCenter)
+        self._explicar_camara(True)
         self.sitio = etiqueta("", "nota")
         self.guardado = boton("He guardado el móvil", None, self._movil_guardado)
         self.guardado.setToolTip("Si lo has guardado (mochila, otra habitación…), deja de vigilarse su sitio.")
         self.guardado.hide()
         self._sitio_anterior = None
-        lateral = tarjeta(etiqueta("CÁMARA", "seccion"), self.camara, self.ver_camara, self.sitio, self.guardado,
+        lateral = tarjeta(etiqueta("CÁMARA", "seccion"), self.camara, self.fila_ver, self.sitio, self.guardado,
                           etiqueta("Las imágenes se analizan en tu ordenador y no se guardan.", "nota"))
 
         cuerpo = QHBoxLayout()
@@ -94,7 +116,19 @@ class PantallaSesion(Pagina):
         self.objetivo.setText(f"Objetivo: {b.objetivo}")
         self.banner.hide()
         self._banner_visible = False
+        # Se recuerda lo elegido en la sesión anterior (mientras la app está abierta).
+        self.ver_camara.setChecked(self.ventana.mostrar_camara)
         self.setFocus()
+
+    def _cambiar_camara(self, ver: bool) -> None:
+        self.ventana.mostrar_camara = ver
+        self.camara.set_oculta(not ver)
+        self._explicar_camara(ver)
+        self.setFocus()  # para que sigan funcionando las teclas S y N
+
+    def _explicar_camara(self, ver: bool) -> None:
+        self.explica_ver.setText("También en la ventana pequeña al minimizar." if ver
+                                 else "No te ves, ni aquí ni al minimizar. Se sigue vigilando.")
 
     def con_instantanea(self, inst) -> None:
         if inst is None:
@@ -111,9 +145,9 @@ class PantallaSesion(Pagina):
         pausa = "" if estado == "ESTUDIANDO" else "  ·  el tiempo está parado"
         self.total.setText(f"Estudiado hoy: {minutos(c.estudiado_s)}{pausa}")
 
-        if self.camara.isVisible():
+        if self.ver_camara.isChecked():
             self.camara.set_frame(inst.frame)
-            self.camara.set_borde(color)
+        self.camara.set_borde(color)
         recuadro = self.ventana.motor.recuadro_aparcado if self.ventana.motor else None
         sitio = inst.sitio_movil
         if sitio == SitioMovil.EN_SU_SITIO and recuadro:

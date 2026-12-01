@@ -55,6 +55,19 @@ def main():
         raise AssertionError("debería fallar")
     except ValueError as error:
         ok("0 de 10" in str(error) and len(pedidas) == 3, "si siempre vienen mal, avisa tras 3 intentos")
+
+    print("\nTests del tamaño que elija el estudiante")
+    consultar, pedidas = modelo([[pregunta(i) for i in range(10)]])
+    ok(len(generar_preguntas("Apuntes.", consultar, 5)) == 5 and "Genera 5 preguntas" in pedidas[0],
+       "de 5: se piden 5")
+    tandas = [[pregunta(i) for i in range(k, k + 10)] for k in (0, 10, 20)]
+    consultar, pedidas = modelo(tandas)
+    preguntas = generar_preguntas("Apuntes.", consultar, 25)
+    ok(len(preguntas) == 25 and len(pedidas) == 3, "de 25: en tres peticiones (10 + 10 + 5)")
+    ok("Genera 5 preguntas" in pedidas[2] and "¿Pregunta 19?" in pedidas[2], "la última pide solo 5, sin repetir")
+    ok(len({p["enunciado"] for p in preguntas}) == 25, "todas distintas")
+    consultar, _ = modelo([[pregunta(i) for i in range(10)]])
+    ok(len(generar_preguntas("Apuntes.", consultar, 1)) == 5, "por debajo del mínimo se hacen 5")
     print("\nTodas las pruebas pasan.")
 
 

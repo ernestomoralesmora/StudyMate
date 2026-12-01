@@ -50,6 +50,10 @@ QWidget#contenido_acceso {{ background: qradialgradient(cx: 0.5, cy: 0.32, radiu
 QScrollArea#fondo_acceso {{ background: {FONDO}; border: 0; }}
 QLabel#marca {{ font-size: 30px; font-weight: 800; letter-spacing: 0.5px; }}
 QLabel#etiqueta_campo {{ font-weight: 600; font-size: 14px; }}
+QLabel#icono_fila {{ font-size: 20px; }}
+QFrame#fila_interruptor {{ background: {SUPERFICIE_2}; border: 1px solid {BORDE}; border-radius: 12px; }}
+QFrame#fila_interruptor:hover {{ border-color: {ACENTO}; }}
+QFrame#fila_interruptor QLabel {{ background: transparent; border: 0; }}
 QFrame#tarjeta_acceso {{ background: {SUPERFICIE}; border: 1px solid #275A41; border-radius: 22px; }}
 QFrame#pestanas {{ background: {FONDO}; border: 1px solid {BORDE}; border-radius: 14px; }}
 QPushButton#pestana {{ background: transparent; border: 0; border-radius: 10px; min-height: 40px;

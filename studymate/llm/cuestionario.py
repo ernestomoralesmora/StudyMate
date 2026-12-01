@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS
+
 # Dispositivos que el estudiante puede marcar como material de estudio.
 # Se corresponden con las clases COCO que usa la detección (vision/config.py).
 DISPOSITIVOS = {
@@ -48,11 +50,14 @@ class PerfilSesion:
     conocimiento_previo: int = 2  # 1 (nada) a 5 (solo repasar)
     dispositivos_permitidos: list[str] = field(default_factory=list)  # claves de DISPOSITIVOS
     con_test: bool = True  # test al final de cada bloque (se puede desactivar)
+    preguntas_test: int = NUM_PREGUNTAS  # preguntas de cada test (las elige el estudiante)
     # Asignatura de la sesión: su recinto del zoo es el que cambia al terminar.
     asignatura: str = ""
     # Deja el móvil sobre la mesa a la vista de la cámara (se vigila su sitio).
     # False si lo tiene guardado (mochila, otra habitación): solo se vigila la mano.
     movil_a_la_vista: bool = True
+    # Estudia con el ordenador (apuntes en pantalla, ejercicios…): se le dice al LLM.
+    con_ordenador: bool = False
     fecha: str = field(default_factory=lambda: datetime.now().isoformat(timespec="minutes"))
 
     def __post_init__(self) -> None:
@@ -79,6 +84,8 @@ def validar_perfil(p: PerfilSesion) -> list[str]:
         errores.append("El conocimiento previo debe ser un número del 1 al 5.")
     if not p.temas:
         errores.append("Indica al menos un tema.")
+    if not MIN_PREGUNTAS <= p.preguntas_test <= MAX_PREGUNTAS:
+        errores.append(f"El test debe tener entre {MIN_PREGUNTAS} y {MAX_PREGUNTAS} preguntas.")
     desconocidos = [d for d in p.dispositivos_permitidos if d not in DISPOSITIVOS]
     if desconocidos:
         errores.append(f"Dispositivos no reconocidos: {', '.join(desconocidos)}.")
@@ -182,9 +189,13 @@ def preguntar_por_consola() -> PerfilSesion:
             anterior.movil_a_la_vista if anterior else True,
         )
     con_test = _pedir_si_no(
-        "¿Quieres un test de 10 preguntas al final de cada bloque?",
+        "¿Quieres un test al final de cada bloque?",
         anterior.con_test if anterior else True,
     )
+    preguntas_test = NUM_PREGUNTAS
+    if con_test:
+        preguntas_test = _pedir_entero("¿De cuántas preguntas?", MIN_PREGUNTAS, MAX_PREGUNTAS,
+                                       anterior.preguntas_test if anterior else NUM_PREGUNTAS)
 
     perfil = PerfilSesion(
         tiempo_disponible_min=tiempo,
@@ -194,6 +205,7 @@ def preguntar_por_consola() -> PerfilSesion:
         conocimiento_previo=conocimiento,
         dispositivos_permitidos=dispositivos,
         con_test=con_test,
+        preguntas_test=preguntas_test,
         movil_a_la_vista=movil_a_la_vista,
     )
     guardar_perfil(perfil)
