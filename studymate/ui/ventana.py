@@ -22,11 +22,11 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWi
 from studymate import usuarios as us
 from studymate.gamificacion import pecera as pc
 from studymate.gamificacion import zoo as z
-from studymate.llm.apuntes import MAX_TEST, para_plan, para_test, seleccionar, unir
+from studymate.llm.apuntes import limite_test, para_plan, para_test, seleccionar, unir
 from studymate.llm.cliente_groq import consultar_groq
 from studymate.llm.cuestionario import PerfilSesion
 from studymate.llm.plan import Plan, generar_plan, plan_basico
-from studymate.llm.preguntas import generar_preguntas
+from studymate.llm.preguntas import NUM_PREGUNTAS, generar_preguntas
 from studymate.sesion.controlador import ControladorSesion, Fase
 from studymate.sesion.historial import RegistroSesion, guardar_registro
 from studymate.vision import config, modelos
@@ -150,24 +150,31 @@ class VentanaPrincipal(QMainWindow):
         self.asignatura = asignatura
         self.ir("preparar_test")
 
-    def empezar_test_libre(self, elegidos: list[tuple[str, str]]) -> None:
-        """Pide las preguntas SOLO sobre los apuntes elegidos (uno por tema) y abre el test."""
+    def empezar_test_libre(self, elegidos: list[tuple[str, str]], cuantas: int = NUM_PREGUNTAS) -> None:
+        """Pide `cuantas` preguntas SOLO sobre los apuntes elegidos (uno por tema) y abre el test."""
         if not elegidos:  # la pantalla ya lo impide: sin temas no hay test
             return
         self.test_libre = True
+        self.preguntas_libre = cuantas
         asignatura = self.asignatura
         temas = [nombre_tema(n) for n, _ in elegidos]
         # Cada tema elegido se reparte el espacio, para que haya preguntas de todos.
-        maximo = max(1500, MAX_TEST // len(elegidos))
+        maximo = max(1500, limite_test(cuantas) // len(elegidos))
         partes = [f"### Tema: {tema}\n{seleccionar(contenido, f'{tema} {asignatura}', maximo)}"
                   for tema, (_, contenido) in zip(temas, elegidos)]
         texto = (f"Asignatura: {asignatura}. Temas del test: {', '.join(temas)}. Reparte las "
                  "preguntas entre estos temas y pregunta solo por lo que está en estos apuntes.\n\n"
                  + "\n\n".join(partes))
         self._preguntas["libre"] = ("cargando", None)
-        self._lanzar(lambda: generar_preguntas(texto, consultar_groq), "libre",
+        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas), "libre",
                      self._preguntas_listas, self._preguntas_fallo)
         self.ir("test")
+
+    def preguntas_pedidas(self) -> int:
+        """Cuántas preguntas tiene el test que se está haciendo."""
+        if self.test_libre:
+            return getattr(self, "preguntas_libre", NUM_PREGUNTAS)
+        return self.perfil.preguntas_test if self.perfil else NUM_PREGUNTAS
 
     def titulo_test(self) -> str:
         if self.test_libre:
@@ -421,10 +428,12 @@ class VentanaPrincipal(QMainWindow):
         if not bloque.minutos_test:
             return
         texto = (f"Tema del bloque: {bloque.tema}\nObjetivo del bloque: {bloque.objetivo}\n\n"
-                 + (para_test(self.apuntes, bloque.tema, bloque.objetivo) if self.apuntes
+                 + (para_test(self.apuntes, bloque.tema, bloque.objetivo, self.perfil.preguntas_test)
+                    if self.apuntes
                     else "No hay apuntes: pregunta por los conceptos básicos de este tema."))
         self._preguntas[indice] = ("cargando", None)
-        self._lanzar(lambda: generar_preguntas(texto, consultar_groq), indice,
+        cuantas = self.perfil.preguntas_test
+        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas), indice,
                      self._preguntas_listas, self._preguntas_fallo)
 
     def _preguntas_listas(self, indice, preguntas) -> None:

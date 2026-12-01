@@ -8,9 +8,10 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QHBoxLayout, QPlainTextE
 
 from studymate.gamificacion import zoo as z
 from studymate.llm.apuntes import unir
+from studymate.llm.preguntas import NUM_PREGUNTAS
 from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, PerfilSesion
 
-from ..comun import ComboSinRueda, Pagina, SelectorMinutos, boton, etiqueta, tarjeta
+from ..comun import ComboSinRueda, Pagina, SelectorMinutos, boton, etiqueta, selector_preguntas, tarjeta
 from ..selector_apuntes import SelectorApuntes, nombre_tema
 from ..zoo_widget import AnimalIcono
 
@@ -108,7 +109,16 @@ class PantallaCuestionario(Pagina):
             self.donde_movil.addButton(opcion)
             capa_movil.addWidget(opcion, 1)
         self.movil_mesa.setChecked(True)
-        self.con_test = QCheckBox("Quiero un test de 10 preguntas al final de cada bloque")
+        self.con_test = QCheckBox("Quiero un test al final de cada bloque, de")
+        self.preguntas = selector_preguntas()
+        self.con_test.toggled.connect(self.preguntas.setEnabled)
+        caja_test = QWidget()
+        capa_test = QHBoxLayout(caja_test)
+        capa_test.setContentsMargins(0, 0, 0, 0)
+        capa_test.setSpacing(10)
+        capa_test.addWidget(self.con_test)
+        capa_test.addWidget(self.preguntas)
+        capa_test.addStretch()
         # Apuntes guardados de ESTA asignatura (se marcan los de hoy) y texto pegado solo para hoy.
         self.selector = SelectorApuntes()
         self.apuntes = QPlainTextEdit()
@@ -136,7 +146,9 @@ class PantallaCuestionario(Pagina):
             _pregunta("¿Cómo vas a estudiar?", dispositivos,
                       "Marca las que quieras. Con tablet, usarla no pausará el tiempo."),
             _pregunta("¿Dónde vas a dejar el móvil?", caja_movil),
-            _pregunta("Test", self.con_test),
+            _pregunta("Test", caja_test,
+                      "Elige en la lista o escribe cuántas preguntas quieres. Cada pregunta "
+                      "es un minuto de test dentro del plan."),
             espacio=14, margen=24,
         )
 
@@ -195,6 +207,8 @@ class PantallaCuestionario(Pagina):
         self.con_ordenador.setChecked(u.get("con_ordenador", False))
         (self.movil_mesa if u.get("movil_a_la_vista", True) else self.movil_guardado).setChecked(True)
         self.con_test.setChecked(u.get("con_test", True))
+        self.preguntas.setValue(u.get("preguntas_test", NUM_PREGUNTAS))
+        self.preguntas.setEnabled(self.con_test.isChecked())
         self.apuntes.clear()
         # Se marcan los de la última sesión de esta asignatura (la primera vez, todos).
         anteriores = set(u["apuntes"]) if u.get("apuntes") else None
@@ -226,6 +240,7 @@ class PantallaCuestionario(Pagina):
                 conocimiento_previo=self.conocimiento.currentData(),
                 dispositivos_permitidos=dispositivos,
                 con_test=self.con_test.isChecked(),
+                preguntas_test=self.preguntas.value(),
                 movil_a_la_vista=self.movil_mesa.isChecked(),
                 con_ordenador=self.con_ordenador.isChecked(),
                 asignatura=asignatura,
@@ -235,7 +250,11 @@ class PantallaCuestionario(Pagina):
             return
         # Se guardan en la asignatura para proponerlas la próxima vez (cada asignatura las suyas).
         zoo = z.cargar(self.ventana.carpeta)
+        anterior = zoo.recinto(asignatura).ultimo_cuestionario
         zoo.recinto(asignatura).ultimo_cuestionario = {
+            # El número del test directo (se elige en otra pantalla) se conserva.
+            **({"preguntas_test_libre": anterior["preguntas_test_libre"]}
+               if "preguntas_test_libre" in anterior else {}),
             "tiempo_disponible_min": perfil.tiempo_disponible_min,
             "concentracion_min": perfil.concentracion_min, "cansancio": perfil.cansancio,
             "conocimiento_previo": perfil.conocimiento_previo,
@@ -243,6 +262,7 @@ class PantallaCuestionario(Pagina):
             "con_apuntes": self.con_apuntes.isChecked(),
             "con_ordenador": perfil.con_ordenador,
             "movil_a_la_vista": perfil.movil_a_la_vista, "con_test": perfil.con_test,
+            "preguntas_test": perfil.preguntas_test,
             "apuntes": sorted(self.selector.marcados()),
         }
         z.guardar(zoo, self.ventana.carpeta)

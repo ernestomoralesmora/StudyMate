@@ -49,8 +49,8 @@ Recorrido:
    **plan** → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
    test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
 
-5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el asistente prepara
-   10 preguntas solo sobre esos temas (hay que marcar al menos uno), sin sesión ni cámara. Su nota cambia el zoo
+5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el número de preguntas
+   (5, 10, 15, 20, 25, 30 o el que se escriba, de 3 a 50) y el asistente las prepara solo sobre esos temas (hay que marcar al menos uno), sin sesión ni cámara. Su nota cambia el zoo
    igual que la de cualquier test.
 
 Cada asignatura es independiente: sus temas, sus sesiones, su avance y sus animales solo
@@ -259,7 +259,8 @@ interesa el porcentaje más alto; con lo demás, el más bajo.
 Antes de cada sesión, un cuestionario pregunta el tiempo disponible, cuántos minutos
 seguidos aguantas concentrado, el cansancio, los temas, lo que ya sabes y si necesitas el
 móvil o la tablet para estudiar, y si quieres test al final de cada bloque (por defecto,
-sí). Con eso, Groq propone un plan de bloques (estudio + test de 5 min + descanso) que
+sí) y de cuántas preguntas (por defecto 10; el test dura un minuto por pregunta). Con eso,
+Groq propone un plan de bloques (estudio + test + descanso) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
 menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado.
 
@@ -353,7 +354,7 @@ studymate/
 │   └── pruebas/         # scripts de prueba de cada parte
 ├── llm/
 │   ├── cliente_groq.py  # llamadas a Groq con respuesta JSON por esquema
-│   ├── preguntas.py     # 10 preguntas tipo test por bloque (RF7)
+│   ├── preguntas.py     # preguntas tipo test (las que elija el estudiante, RF7)
 │   ├── cuestionario.py  # cuestionario inicial y perfil de la sesión (RF5, RF11)
 │   ├── plan.py          # plan de bloques, validación y plan básico (RF6, RNF5, RNF8)
 │   └── pruebas/         # pruebas con y sin conexión

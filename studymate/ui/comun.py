@@ -5,6 +5,8 @@ from PySide6.QtCore import QRectF, QRegularExpression, QSize, QThread, Qt, QVari
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegularExpressionValidator
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QFrame, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS, OPCIONES_PREGUNTAS
+
 from . import estilo
 
 
@@ -112,21 +114,22 @@ class ComboSinRueda(QComboBox):
         evento.ignore()
 
 
-class SelectorMinutos(ComboSinRueda):
-    """Minutos: se eligen en la lista que se despliega o se escriben con el teclado.
+class SelectorNumero(ComboSinRueda):
+    """Un número (minutos, preguntas…): se elige en la lista que se despliega o se
+    escribe con el teclado.
 
     No hay flechas ni rueda. Lo escrito se limita al rango [minimo, maximo].
     """
 
-    def __init__(self, opciones: list[int], minimo: int, maximo: int, parent=None):
+    def __init__(self, opciones: list[int], minimo: int, maximo: int, unidad: str = "min", parent=None):
         super().__init__(parent)
-        self.minimo, self.maximo = minimo, maximo
+        self.minimo, self.maximo, self.unidad = minimo, maximo, unidad
         self.opciones, self.tope = list(opciones), maximo
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.NoInsert)  # lo escrito no se añade a la lista
         self._llenar()
         self.lineEdit().setValidator(
-            QRegularExpressionValidator(QRegularExpression(r"^\s*\d{0,3}\s*(m|mi|min)?\s*$"), self))
+            QRegularExpressionValidator(QRegularExpression(r"^\s*\d{0,3}\s*[a-zA-ZáéíóúÁÉÍÓÚ]*\s*$"), self))
         self.lineEdit().editingFinished.connect(lambda: self.setValue(self.value()))
 
     def _llenar(self) -> None:
@@ -135,7 +138,7 @@ class SelectorMinutos(ComboSinRueda):
         if self.maximo not in opciones and self.maximo < self.tope:
             opciones.append(self.maximo)  # p. ej., con 25 min de estudio, la opción «25 min»
         for m in opciones:
-            self.addItem(f"{m} min", m)
+            self.addItem(f"{m} {self.unidad}", m)
 
     def poner_maximo(self, maximo: int) -> None:
         """Cambia el máximo (sin pasar del original) y ajusta la lista y el valor elegido."""
@@ -155,7 +158,23 @@ class SelectorMinutos(ComboSinRueda):
         if indice >= 0:
             self.setCurrentIndex(indice)
         else:
-            self.setEditText(f"{minutos} min")
+            self.setEditText(f"{minutos} {self.unidad}")
+
+
+def selector_preguntas(valor: int = NUM_PREGUNTAS) -> SelectorNumero:
+    """Cuántas preguntas tiene el test: 5, 10, 15… en la lista, o el número que se escriba."""
+    selector = SelectorNumero(list(OPCIONES_PREGUNTAS), MIN_PREGUNTAS, MAX_PREGUNTAS, "preguntas")
+    selector.setValue(valor)
+    selector.setAccessibleName("Número de preguntas del test")
+    selector.setMinimumWidth(150)
+    return selector
+
+
+class SelectorMinutos(SelectorNumero):
+    """Minutos (la lista dice «25 min»)."""
+
+    def __init__(self, opciones: list[int], minimo: int, maximo: int, parent=None):
+        super().__init__(opciones, minimo, maximo, "min", parent)
 
 
 class Interruptor(QAbstractButton):

@@ -135,6 +135,21 @@ def main() -> None:
     comprobar([b.minutos_estudio for b in pb.bloques] == [20, 20], "2 bloques de 20 min (40 de estudio)")
     print(describir_plan(pb))
 
+    print("\nEl test dura según las preguntas elegidas (1 min por pregunta)")
+    p5 = perfil(preguntas_test=5)
+    pb = plan_basico(p5)
+    comprobar(all(b.minutos_test == 5 for b in pb.bloques), "test de 5 preguntas: 5 min")
+    comprobar(not validar_plan(pb, p5), "y el plan es válido")
+    p30 = perfil(tiempo_disponible_min=30, preguntas_test=30)
+    pb = plan_basico(p30)
+    comprobar(all(b.minutos_test == 0 for b in pb.bloques) and any("30 preguntas" in a for a in pb.avisos),
+              "30 preguntas no caben en 30 min: sin test y se avisa")
+    try:
+        perfil(preguntas_test=80)
+        raise AssertionError("debería fallar")
+    except ValueError:
+        comprobar(True, "más de 50 preguntas no se admite")
+
     print("\nCaso de Pablo: 100 min, 20 de concentración, 8 temas, con test")
     p8 = perfil(tiempo_disponible_min=100, concentracion_min=20, cansancio=1,
                 temas=[str(i) for i in range(1, 9)])

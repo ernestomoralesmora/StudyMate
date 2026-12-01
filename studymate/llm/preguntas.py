@@ -1,4 +1,8 @@
-"""Preguntas tipo test con el LLM (RF de los tests: 10 preguntas, opciones A, B y C).
+"""Preguntas tipo test con el LLM (RF de los tests: opciones A, B y C).
+
+El número de preguntas lo elige el estudiante (5, 10, 15… o el que escriba,
+entre MIN_PREGUNTAS y MAX_PREGUNTAS; por defecto NUM_PREGUNTAS). Para que el
+modelo no se pierda con tests largos, se piden de POR_PETICION en POR_PETICION.
 
 El modelo a veces devuelve alguna pregunta mal formada (dos opciones iguales,
 cuatro opciones, sin explicación…). En vez de tirar el test entero:
@@ -7,15 +11,19 @@ cuatro opciones, sin explicación…). En vez de tirar el test entero:
 2. Las preguntas que siguen mal se descartan.
 3. Si faltan preguntas, se piden solo las que faltan (como mucho MAX_INTENTOS veces).
 
-Solo si tras esos intentos no hay NUM_PREGUNTAS válidas, se avisa del error.
+Solo si tras esos intentos no hay las preguntas pedidas, se avisa del error.
 """
 
 import json
 import re
 from collections.abc import Callable
 
-NUM_PREGUNTAS = 10  # preguntas del test de cada bloque
-MAX_INTENTOS = 3    # peticiones al modelo como mucho, contando la primera
+NUM_PREGUNTAS = 10  # preguntas del test si no se elige otra cosa
+MIN_PREGUNTAS = 3
+MAX_PREGUNTAS = 50
+OPCIONES_PREGUNTAS = (5, 10, 15, 20, 25, 30)  # las que salen en la lista (se puede escribir otra)
+POR_PETICION = 10   # preguntas como mucho en cada petición al modelo
+MAX_INTENTOS = 3    # peticiones de sobra para reponer las que salgan mal
 LETRAS = ("A", "B", "C")
 
 _PREFIJO = re.compile(r"^\s*[\(\[]?[ABCabc][\)\]\.:\-]\s+")  # «A. », «b) », «(C) »…
@@ -66,16 +74,20 @@ def _peticion(apuntes: str, cuantas: int, ya_hechas: list[dict]) -> str:
 def generar_preguntas(
     apuntes: str,
     consultar_modelo: Callable[[str], str],
+    cuantas: int = NUM_PREGUNTAS,
 ) -> list[dict]:
-    """Genera y valida NUM_PREGUNTAS preguntas sobre unos apuntes."""
+    """Genera y valida `cuantas` preguntas sobre unos apuntes."""
     apuntes = apuntes.strip()
     if not apuntes:
         raise ValueError("El bloque de apuntes está vacío.")
+    cuantas = max(MIN_PREGUNTAS, min(MAX_PREGUNTAS, int(cuantas)))
 
     validas: list[dict] = []
     ultimo_fallo = ""
-    for _ in range(MAX_INTENTOS):
-        faltan = NUM_PREGUNTAS - len(validas)
+    # Una petición por cada tanda de POR_PETICION y MAX_INTENTOS - 1 de sobra para reponer.
+    peticiones = -(-cuantas // POR_PETICION) + MAX_INTENTOS - 1
+    for _ in range(peticiones):
+        faltan = min(POR_PETICION, cuantas - len(validas))
         try:
             recibidas = json.loads(consultar_modelo(_peticion(apuntes, faltan, validas)))
         except json.JSONDecodeError:
@@ -92,8 +104,8 @@ def generar_preguntas(
             elif buena["enunciado"].casefold() not in vistas:
                 validas.append(buena)
                 vistas.add(buena["enunciado"].casefold())
-        if len(validas) >= NUM_PREGUNTAS:
-            return validas[:NUM_PREGUNTAS]
+        if len(validas) >= cuantas:
+            return validas[:cuantas]
 
-    raise ValueError(f"El asistente solo ha preparado bien {len(validas)} de {NUM_PREGUNTAS} "
+    raise ValueError(f"El asistente solo ha preparado bien {len(validas)} de {cuantas} "
                      f"preguntas ({ultimo_fallo or 'faltaban preguntas'}).")

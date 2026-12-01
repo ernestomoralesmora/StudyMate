@@ -1,4 +1,4 @@
-"""Test de 10 preguntas al final de un bloque (RF7). Se responde con el ratón o
+"""Test al final de un bloque o directo (RF7), del número de preguntas elegido. Se responde con el ratón o
 con las teclas A, B y C; Enter pasa a la siguiente."""
 
 from PySide6.QtCore import Qt
@@ -86,7 +86,8 @@ class PantallaTest(Pagina):
         else:
             sobre = "los temas que has marcado" if self.ventana.test_libre else "este bloque"
             self._mensaje("Preparando las preguntas…",
-                          f"El asistente está escribiendo 10 preguntas sobre {sobre}.", "pregunta")
+                          f"El asistente está escribiendo {self.ventana.preguntas_pedidas()} preguntas "
+                          f"sobre {sobre}.", "pregunta")
 
     def _mensaje(self, titulo: str, texto: str, cara: str) -> None:
         self.companero.set_expresion(cara)

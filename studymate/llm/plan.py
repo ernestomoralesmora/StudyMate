@@ -25,7 +25,8 @@ from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, 
 
 # --- Reglas de tiempos -------------------------------------------------------
 MIN_ESTUDIO = 5          # minutos mínimos de un bloque de estudio
-MINUTOS_TEST = 10        # el test de 10 preguntas (si el estudiante lo quiere)
+MINUTOS_TEST = 10        # el test de 10 preguntas, el que viene por defecto
+MINUTOS_POR_PREGUNTA = 1  # el test dura un minuto por pregunta (5 preguntas, 5 min)
 MAX_SIN_USAR = 3         # minutos de estudio que el plan del LLM puede perder respecto al óptimo
 MIN_DESCANSO = 3
 MAX_DESCANSO = 15
@@ -89,11 +90,16 @@ def minutos_test(perfil: PerfilSesion) -> int:
     (p. ej., 10 min disponibles y el test dura 10), la sesión va sin test."""
     if not perfil.con_test or not cabe_test(perfil):
         return 0
-    return MINUTOS_TEST
+    return duracion_test(perfil)
+
+
+def duracion_test(perfil: PerfilSesion) -> int:
+    """Lo que dura el test con las preguntas elegidas (haya tiempo o no)."""
+    return max(1, round(perfil.preguntas_test * MINUTOS_POR_PREGUNTA))
 
 
 def cabe_test(perfil: PerfilSesion) -> bool:
-    return perfil.tiempo_disponible_min >= MIN_ESTUDIO + MINUTOS_TEST
+    return perfil.tiempo_disponible_min >= MIN_ESTUDIO + duracion_test(perfil)
 
 
 def descanso_base(perfil: PerfilSesion) -> int:
@@ -249,7 +255,8 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
     if len(perfil.temas) > n:
         notas.append(nota_temas(len(perfil.temas), n))
     if perfil.con_test and not test:
-        avisos.append(f"No hay tiempo para el test ({MINUTOS_TEST} min): la sesión será solo de estudio.")
+        avisos.append(f"No hay tiempo para el test de {perfil.preguntas_test} preguntas "
+                      f"({duracion_test(perfil)} min): la sesión será solo de estudio.")
     con_test = f", un test de {test} min" if test else ""
     return Plan(
         bloques=bloques,
