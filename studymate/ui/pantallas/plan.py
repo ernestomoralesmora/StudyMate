@@ -65,6 +65,8 @@ class PantallaPlan(Pagina):
         self.subtitulo.setText(f"{origen} · {plan.total} min en total")
         for aviso in plan.avisos:
             self.capa_contenido.addWidget(etiqueta(f"⚠  {aviso}", "aviso"))
+        for nota in plan.notas:  # información, no un problema
+            self.capa_contenido.addWidget(etiqueta(f"ℹ  {nota}", "nota"))
         for i, b in enumerate(plan.bloques, start=1):
             partes = [f"{b.minutos_estudio} min de estudio"]
             if b.minutos_test:

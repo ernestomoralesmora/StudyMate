@@ -11,6 +11,7 @@ from studymate.llm.plan import (
     estudio_optimo,
     describir_plan,
     duracion_maxima_bloque,
+    _temas_del_bloque,
     generar_plan,
     plan_basico,
     validar_plan,
@@ -64,18 +65,42 @@ def main() -> None:
     total = 40 + 2 * MINUTOS_TEST + 5
     comprobar(plan.origen == "llm" and plan.total == total, f"se acepta tal cual ({total} de 70 min)")
 
-    print("\nPlan inválido que el LLM corrige al segundo intento")
-    respuestas = iter([
-        {"bloques": [bloque("Tema 1", 45), bloque("Tema 2", 30, 0)], "justificacion": "x"},
-        valido,
-    ])
+    print("\nTiempos mal: se arreglan sin volver a preguntar (se quedan sus temas y objetivos)")
+    peticiones = []
+    mal_sumado = {"bloques": [{**bloque("Tema 1", 45), "objetivo": "Entender el tema 1"},
+                              bloque("Tema 2", 30, 0)], "justificacion": "x"}
+    plan = generar_plan(p, lambda pet: (peticiones.append(pet), mal_sumado)[1])
+    comprobar(plan.origen == "llm" and not plan.avisos and len(peticiones) == 1,
+              "plan del asistente, sin aviso y con una sola petición")
+    comprobar([b.minutos_estudio for b in plan.bloques] == [20, 20] and plan.bloques[0].objetivo
+              == "Entender el tema 1" and not validar_plan(plan, p), "tiempos óptimos y su objetivo")
+
+    print("\nNombres de temas algo cambiados (tildes, guiones, mayúsculas)")
+    pt = perfil(temas=["T1 DSSII Introducción26-27", "T2 Nuevas tendencias"])
+    cambiados = {"bloques": [bloque("t1 dssii introduccion 26-27", 20), bloque("T2: nuevas tendencias", 20, 0)],
+                 "justificacion": "x"}
+    plan = generar_plan(pt, lambda _: cambiados)
+    comprobar(plan.origen == "llm" and plan.bloques[0].tema == "T1 DSSII Introducción26-27",
+              "se reconocen y se escriben con su nombre exacto")
+
+    print("\nSobran bloques o se olvida un tema")
+    p3 = perfil(temas=["A", "B", "C"])
+    muchos = {"bloques": [bloque("A", 10), bloque("B", 10), bloque("C", 10, 0)], "justificacion": "x"}
+    plan = generar_plan(p3, lambda _: muchos)
+    comprobar(len(plan.bloques) == 2 and not validar_plan(plan, p3) and plan.notas,
+              "3 temas en 2 bloques: se juntan y sale una nota (no un aviso)")
+    olvido = {"bloques": [bloque("A", 20), bloque("B", 20, 0)], "justificacion": "x"}
+    plan = generar_plan(p3, lambda _: olvido)
+    comprobar("C" in ", ".join(b.tema for b in plan.bloques) and not validar_plan(plan, p3),
+              "el tema olvidado se añade a un bloque")
+
+    print("\nTemas irreconocibles: se le pide que lo corrija y, si no, plan básico")
+    respuestas = iter([{"bloques": [bloque("Otra cosa", 20, 0)], "justificacion": "x"}, valido])
     peticiones = []
     plan = generar_plan(p, lambda pet: (peticiones.append(pet), next(respuestas))[1])
-    comprobar(plan.origen == "llm", "acaba aceptando el plan corregido")
-    comprobar("Corrígelo" in peticiones[1], "la segunda petición incluye los errores del primero")
-
-    print("\nPlan inválido dos veces")
-    malo = {"bloques": [bloque("Tema 1", 90, 0)], "justificacion": "x"}
+    comprobar(plan.origen == "llm" and "Corrígelo" in peticiones[1],
+              "la segunda petición incluye los errores y se acepta el plan corregido")
+    malo = {"bloques": [bloque("Otra cosa", 90, 0)], "justificacion": "x"}
     plan = generar_plan(p, lambda _: malo)
     comprobar(plan.origen == "basico" and plan.avisos, "se usa el plan básico con un aviso")
 
@@ -130,8 +155,11 @@ def main() -> None:
               "se rechazan 3 bloques de 12 min cuando caben 2 de 20")
     agrupado_mal = {"bloques": [bloque("1 y 2", 9, 3, test=0), bloque("1 y 2", 8, 0, test=0)],
                     "justificacion": "x"}
-    comprobar(any("Faltan temas" in e for e in validar_plan(_a_plan(agrupado_mal), p20)),
-              "«1 y 2» no cuenta como los temas 1 y 2 (deben ir separados por comas)")
+    comprobar(not any("Faltan temas" in e for e in validar_plan(_a_plan(agrupado_mal), p20)),
+              "«1 y 2» cuenta como los temas 1 y 2 (se reconocen por palabras)")
+    comprobar(_temas_del_bloque("Tema 10", ["1"]) == [] and _temas_del_bloque("T1, T2", ["T1"]) == ["T1"]
+              and _temas_del_bloque("Tema 10", ["Tema 1"]) == [] and _temas_del_bloque("Grafo", ["Grafos"]) == ["Grafos"],
+              "pero «1» no se confunde con «10»")
 
     print("\nCuestionario por consola: dispositivos")
     import builtins

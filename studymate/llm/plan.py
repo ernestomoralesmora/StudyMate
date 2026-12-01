@@ -3,15 +3,23 @@
 1. Se pide a Groq un plan en JSON a partir del cuestionario (y, si los hay, de los apuntes).
 2. La aplicación valida que los tiempos cuadran: cada bloque cabe en la concentración
    del estudiante y el total cabe en el tiempo disponible.
-3. Si el plan no es válido, se le pide a Groq que lo corrija una vez, indicándole los errores.
-4. Si sigue sin ser válido o no hay conexión, se usa un plan básico calculado sin LLM.
+3. Si no cuadra, primero se ARREGLA sin volver a preguntar (reparar_plan): se conservan
+   los temas y objetivos del asistente y se ponen los tiempos que mejor aprovechan la
+   sesión. El LLM a menudo acierta en el contenido y falla en la aritmética (o cambia
+   un poco el nombre de un tema), y eso tiraba planes buenos.
+4. Si no se puede arreglar, se le pide a Groq que lo corrija una vez, indicándole los errores.
+5. Si sigue sin ser válido o no hay conexión, se usa un plan básico calculado sin LLM.
 
 Las funciones reciben `consultar_modelo` (como en preguntas.py) para poder probarlas
 sin conexión con respuestas inventadas.
 """
 
+import re
+import sys
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, PerfilSesion
 
@@ -68,7 +76,8 @@ class Plan:
     bloques: list[Bloque]
     justificacion: str
     origen: str = "llm"  # "llm" o "basico"
-    avisos: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)  # algo no ha ido como se pidió (⚠)
+    notas: list[str] = field(default_factory=list)   # información, no es un problema (ℹ)
 
     @property
     def total(self) -> int:
@@ -148,10 +157,8 @@ def validar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
         errores.append(
             f"El plan dura {plan.total} min y solo hay {perfil.tiempo_disponible_min}."
         )
-    temas_plan = {
-        parte.strip().casefold() for b in plan.bloques for parte in b.tema.split(",")
-    }
-    sin_cubrir = [t for t in perfil.temas if t.casefold() not in temas_plan]
+    sin_cubrir = [t for t in perfil.temas
+                  if not any(t in _temas_del_bloque(b.tema, [t]) for b in plan.bloques)]
     if sin_cubrir:
         errores.append(f"Faltan temas por incluir: {', '.join(sin_cubrir)}.")
     _, optimo = estudio_optimo(perfil)
@@ -238,11 +245,9 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
         bloques.append(Bloque(tema, f"Estudiar {tema}", estudio, test,
                               0 if i == n - 1 else descanso))
     avisos = [aviso] if aviso else []
+    notas = []
     if len(perfil.temas) > n:
-        avisos.append(
-            f"Tienes {len(perfil.temas)} temas y caben {n} bloques: se estudian "
-            "varios temas en cada bloque."
-        )
+        notas.append(nota_temas(len(perfil.temas), n))
     if perfil.con_test and not test:
         avisos.append(f"No hay tiempo para el test ({MINUTOS_TEST} min): la sesión será solo de estudio.")
     con_test = f", un test de {test} min" if test else ""
@@ -254,7 +259,88 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
         ),
         origen="basico",
         avisos=avisos,
+        notas=notas,
     )
+
+
+def nota_temas(temas: int, bloques: int) -> str:
+    return (f"Hay {temas} temas y {bloques} bloque{'s' if bloques > 1 else ''} en el tiempo que "
+            "tienes, así que en algún bloque se estudia más de un tema.")
+
+
+# --- Arreglar el plan del asistente ------------------------------------------------
+def _normal(texto: str) -> str:
+    """Sin tildes, en minúsculas y solo letras y números (para comparar nombres de temas)."""
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", sin_tildes.casefold()).split())
+
+
+def _temas_del_bloque(tema_bloque: str, temas: list[str]) -> list[str]:
+    """Qué temas del estudiante aparecen en el 'tema' que ha escrito el asistente.
+
+    Acepta pequeños cambios (tildes, guiones, mayúsculas, un número de más o de menos).
+    """
+    texto = _normal(tema_bloque)
+    trozos = [_normal(t) for t in tema_bloque.split(",")] + [texto]
+    encontrados = []
+    for t in temas:
+        n = _normal(t)
+        palabra = re.search(rf"(?<![0-9a-z]){re.escape(n)}(?![0-9a-z])", texto) if n else None
+        # Parecido (una letra cambiada…), pero con los mismos números: «Tema 1» no es «Tema 10».
+        parecido = any(SequenceMatcher(None, n, trozo).ratio() >= 0.85
+                       and re.findall(r"\d+", n) == re.findall(r"\d+", trozo) for trozo in trozos)
+        if n and (palabra or parecido):
+            encontrados.append(t)
+    return encontrados
+
+
+def reparar_plan(plan: Plan, perfil: PerfilSesion) -> Plan | None:
+    """Conserva los temas y objetivos del asistente y pone los mejores tiempos.
+
+    Devuelve None si el plan no se puede aprovechar (ningún bloque reconocible).
+    """
+    temas = perfil.temas
+    unidades = []  # (temas del estudiante, objetivo) de cada bloque del asistente
+    for b in plan.bloques:
+        suyos = _temas_del_bloque(b.tema, temas)
+        if suyos:
+            unidades.append((suyos, b.objetivo.strip() or f"Estudiar {', '.join(suyos)}"))
+    if not unidades:
+        return None
+    cubiertos = {t for suyos, _ in unidades for t in suyos}
+    for t in temas:  # los temas que se ha dejado, al bloque con menos temas
+        if t not in cubiertos:
+            i = min(range(len(unidades)), key=lambda k: len(unidades[k][0]))
+            unidades[i] = (unidades[i][0] + [t], unidades[i][1])
+
+    n, total = estudio_optimo(perfil)
+    while len(unidades) > n:  # sobran bloques: se juntan los dos seguidos con menos temas
+        i = min(range(len(unidades) - 1), key=lambda k: len(unidades[k][0]) + len(unidades[k + 1][0]))
+        (a, oa), (b, ob) = unidades[i], unidades[i + 1]
+        unidades[i:i + 2] = [(a + [t for t in b if t not in a], f"{oa} {ob}")]
+    while len(unidades) < n:  # faltan: se parte el que tiene más temas, o se repasa uno
+        i = max(range(len(unidades)), key=lambda k: len(unidades[k][0]))
+        suyos, objetivo = unidades[i]
+        if len(suyos) > 1:
+            mitad = len(suyos) // 2
+            unidades[i:i + 1] = [(suyos[:mitad], objetivo), (suyos[mitad:], objetivo)]
+        else:
+            unidades.insert(i + 1, (suyos, f"Repasar y practicar {suyos[0]}"))
+
+    estudios = [total // n + (1 if i < total % n else 0) for i in range(n)]
+    test, descanso = minutos_test(perfil), descanso_base(perfil)
+    bloques = [Bloque(", ".join(suyos), objetivo, estudio, test, 0 if i == n - 1 else descanso)
+               for i, ((suyos, objetivo), estudio) in enumerate(zip(unidades, estudios))]
+    mismos_tiempos = [b.minutos_estudio for b in plan.bloques] == estudios
+    justificacion = plan.justificacion if mismos_tiempos else (
+        f"{n} bloque{'s' if n > 1 else ''} de unos {estudios[0]} min, según tu concentración y "
+        f"cansancio{f', con un test de {test} min' if test else ''}"
+        f"{f' y {descanso} min de descanso entre bloques' if n > 1 else ''}. Los temas y objetivos "
+        "son los que ha propuesto el asistente.")
+    arreglado = Plan(bloques, justificacion, origen="llm")
+    if len(temas) > n:
+        arreglado.notas.append(nota_temas(len(temas), n))
+    return arreglado if not validar_plan(arreglado, perfil) else None
 
 
 def generar_plan(
@@ -284,7 +370,17 @@ def generar_plan(
             continue
         errores = validar_plan(plan, perfil)
         if not errores:
+            for b in plan.bloques:  # los temas, con el nombre exacto del estudiante
+                suyos = _temas_del_bloque(b.tema, perfil.temas)
+                if suyos:
+                    b.tema = ", ".join(suyos)
+            if len(perfil.temas) > len(plan.bloques):
+                plan.notas.append(nota_temas(len(perfil.temas), len(plan.bloques)))
             return plan
+        arreglado = reparar_plan(plan, perfil)
+        if arreglado is not None:
+            return arreglado
+        print("[plan] El plan del asistente no vale:", "; ".join(errores), file=sys.stderr)
     return plan_basico(
         perfil, "El asistente no ha dado un plan válido: se usa un plan básico."
     )
