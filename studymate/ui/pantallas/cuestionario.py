@@ -84,11 +84,13 @@ class PantallaCuestionario(Pagina):
         # se sigue vigilando el sitio del móvil si está a la vista.
         self.con_apuntes = QCheckBox("Con apuntes (papel, libro…)")
         self.con_tablet = QCheckBox("Con tablet")
+        self.con_ordenador = QCheckBox("Con el ordenador")
         dispositivos = QWidget()
         fila = QVBoxLayout(dispositivos)
         fila.setContentsMargins(0, 0, 0, 0)
         fila.addWidget(self.con_apuntes)
         fila.addWidget(self.con_tablet)
+        fila.addWidget(self.con_ordenador)
         # Dónde va a estar el móvil: dos tarjetas, se elige una.
         self.movil_mesa = OpcionMovil(
             "📱", "En su zona, a la vista",
@@ -132,7 +134,7 @@ class PantallaCuestionario(Pagina):
             _pregunta("¿Cómo de cansado estás?", self.cansancio),
             _pregunta("¿Cuánto sabes ya del tema?", self.conocimiento),
             _pregunta("¿Cómo vas a estudiar?", dispositivos,
-                      "Marca una o las dos. Si estudias con tablet, usarla no pausará el tiempo."),
+                      "Marca las que quieras. Con tablet, usarla no pausará el tiempo."),
             _pregunta("¿Dónde vas a dejar el móvil?", caja_movil),
             _pregunta("Test", self.con_test),
             espacio=14, margen=24,
@@ -190,6 +192,7 @@ class PantallaCuestionario(Pagina):
         self.conocimiento.setCurrentIndex(u.get("conocimiento_previo", 2) - 1)
         self.con_tablet.setChecked("tablet" in u.get("dispositivos_permitidos", []))
         self.con_apuntes.setChecked(u.get("con_apuntes", True))
+        self.con_ordenador.setChecked(u.get("con_ordenador", False))
         (self.movil_mesa if u.get("movil_a_la_vista", True) else self.movil_guardado).setChecked(True)
         self.con_test.setChecked(u.get("con_test", True))
         self.apuntes.clear()
@@ -208,8 +211,9 @@ class PantallaCuestionario(Pagina):
         if not elegidos and not pegado:
             self.error.setText("Marca los apuntes que vas a estudiar hoy (o sube alguno, o pega un texto).")
             return
-        if not self.con_apuntes.isChecked() and not self.con_tablet.isChecked():
-            self.error.setText("Marca cómo vas a estudiar: con apuntes, con tablet o con las dos.")
+        if not (self.con_apuntes.isChecked() or self.con_tablet.isChecked() or self.con_ordenador.isChecked()):
+            self.error.setText("Marca cómo vas a estudiar: con apuntes, con tablet o con el ordenador "
+                               "(puedes marcar varias).")
             return
         temas = [nombre_tema(nombre) for nombre, _ in elegidos] or [asignatura]
         dispositivos = ["tablet"] if self.con_tablet.isChecked() else []
@@ -223,6 +227,7 @@ class PantallaCuestionario(Pagina):
                 dispositivos_permitidos=dispositivos,
                 con_test=self.con_test.isChecked(),
                 movil_a_la_vista=self.movil_mesa.isChecked(),
+                con_ordenador=self.con_ordenador.isChecked(),
                 asignatura=asignatura,
             )
         except ValueError as error:
@@ -236,6 +241,7 @@ class PantallaCuestionario(Pagina):
             "conocimiento_previo": perfil.conocimiento_previo,
             "dispositivos_permitidos": perfil.dispositivos_permitidos,
             "con_apuntes": self.con_apuntes.isChecked(),
+            "con_ordenador": perfil.con_ordenador,
             "movil_a_la_vista": perfil.movil_a_la_vista, "con_test": perfil.con_test,
             "apuntes": sorted(self.selector.marcados()),
         }

@@ -31,6 +31,9 @@ class PantallaSesion(Pagina):
         textos = QVBoxLayout()
         textos.addWidget(self.bloque)
         textos.addWidget(self.objetivo)
+        self.pista = etiqueta("Puedes minimizar StudyMate: seguirá contando y verás una ventana "
+                              "pequeña abajo a la derecha.", "nota")
+        textos.addWidget(self.pista)
         cabecera.addLayout(textos, 1)
         cabecera.addWidget(boton("Terminar la sesión", "peligro", self._terminar), 0, Qt.AlignTop)
 

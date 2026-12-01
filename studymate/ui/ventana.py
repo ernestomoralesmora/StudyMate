@@ -16,8 +16,8 @@ Las llamadas al asistente (plan y preguntas) van también en segundo plano.
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QMainWindow, QMessageBox, QStackedWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
 from studymate import usuarios as us
 from studymate.gamificacion import pecera as pc
@@ -30,9 +30,13 @@ from studymate.llm.preguntas import generar_preguntas
 from studymate.sesion.controlador import ControladorSesion, Fase
 from studymate.sesion.historial import RegistroSesion, guardar_registro
 from studymate.vision import config, modelos
+from studymate.vision.estados import Estado
 from studymate.vision.motor import MotorDeteccion
+from studymate.vision.observacion import SitioMovil
 
-from .comun import Trabajo
+from . import estilo
+from .comun import Trabajo, minutos
+from .mini_ventana import MiniVentana
 from .pantallas.acceso import PantallaAcceso
 from .pantallas.bienvenida import PantallaBienvenida
 from .pantallas.cuestionario import PantallaCuestionario
@@ -96,6 +100,7 @@ class VentanaPrincipal(QMainWindow):
         for pagina in self.paginas.values():
             self.pila.addWidget(pagina)
 
+        self.mini: MiniVentana | None = None  # ventana flotante al estudiar con el ordenador
         self.reloj = QTimer(self)
         self.reloj.setInterval(50)
         self.reloj.timeout.connect(self._tick)
@@ -233,12 +238,65 @@ class VentanaPrincipal(QMainWindow):
         if c is not None and inst is not None and motor.en_sesion and c.fase == Fase.ESTUDIO:
             if c.actualizar(inst.estado, inst.estudiado_s):
                 self._cambio_fase()
+        self._actualizar_mini(inst)
+
+    # --- Minimizar durante la sesión: ventana flotante ------------------------------------
+    def _fuera_de_la_vista(self) -> bool:
+        """StudyMate minimizado o con otra aplicación delante."""
+        return self.isMinimized() or QApplication.applicationState() != Qt.ApplicationActive
+
+    def _actualizar_mini(self, inst) -> None:
+        c = self.controlador
+        # Siempre se puede minimizar (estudie con apuntes, tablet u ordenador).
+        activa = (c is not None and inst is not None and c.fase in (Fase.ESTUDIO, Fase.DESCANSO)
+                  and self._fuera_de_la_vista())
+        if not activa:
+            if self.mini is not None and self.mini.isVisible():
+                self.mini.hide()
+            return
+        if self.mini is None:
+            self.mini = MiniVentana(self.abrir_ventana, self._responder_desde_mini, self._movil_guardado)
+        sitio = inst.sitio_movil
+        fuera = sitio in (SitioMovil.POSIBLE_USO, SitioMovil.FUERA, SitioMovil.DESAPARECIDO)
+        pregunta = None
+        if inst.estado == Estado.DUDOSO and inst.esperando_confirmacion:
+            pregunta = ("Tu móvil no está en su zona. ¿Sigues estudiando?"
+                        if sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO)
+                        else "No te veo bien. ¿Sigues estudiando?")
+        if c.fase == Fase.DESCANSO:  # en el descanso no se vigila: solo la cuenta atrás
+            self.mini.actualizar(self.asignatura, "ESTUDIANDO", minutos(c.estudiado_s),
+                                 f"vuelves en {minutos(c.restante_descanso(time.monotonic()))}",
+                                 nombre="Descanso", color=estilo.CIAN)
+        else:
+            self.mini.actualizar(self.asignatura, inst.estado.value, minutos(c.estudiado_s),
+                                 f"quedan {minutos(c.restante_bloque_s)}",
+                                 pregunta=pregunta, movil_fuera=fuera and not pregunta)
+        if not self.mini.isVisible():
+            self.mini.mostrar()
+
+    def abrir_ventana(self) -> None:
+        """Vuelve a poner StudyMate delante (desde la ventana flotante o al llegar el test)."""
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _responder_desde_mini(self, estudiando: bool) -> None:
+        self.responder_duda(estudiando)
+
+    def _movil_guardado(self) -> None:
+        if self.motor:
+            self.motor.movil_guardado()
 
     def _cambio_fase(self) -> None:
         c = self.controlador
         if c.fase == Fase.TEST:
             self.motor.pausar_sesion()
             self.ir("test")
+            if self._fuera_de_la_vista():  # el test se hace en la ventana: se vuelve a abrir
+                QApplication.beep()
+                self.abrir_ventana()
         elif c.fase == Fase.DESCANSO:
             self.motor.pausar_sesion()
             c.empezar_descanso(time.monotonic())
@@ -280,6 +338,8 @@ class VentanaPrincipal(QMainWindow):
             self._terminar()
 
     def _terminar(self) -> None:
+        if self._fuera_de_la_vista():  # el resumen se ve en la ventana
+            self.abrir_ventana()
         c = self.controlador
         self._parar_motor()
         resumen = c.resumen()
@@ -355,6 +415,8 @@ class VentanaPrincipal(QMainWindow):
 
     def _parar_motor(self) -> None:
         self.reloj.stop()
+        if self.mini is not None:
+            self.mini.hide()
         if self.motor is not None:
             self.motor.detener()
             self.motor.join(timeout=3)  # suelta la cámara antes de volver a abrirla

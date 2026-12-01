@@ -53,6 +53,8 @@ class PerfilSesion:
     # Deja el móvil sobre la mesa a la vista de la cámara (se vigila su sitio).
     # False si lo tiene guardado (mochila, otra habitación): solo se vigila la mano.
     movil_a_la_vista: bool = True
+    # Estudia con el ordenador (apuntes en pantalla, ejercicios…): se le dice al LLM.
+    con_ordenador: bool = False
     fecha: str = field(default_factory=lambda: datetime.now().isoformat(timespec="minutes"))
 
     def __post_init__(self) -> None:

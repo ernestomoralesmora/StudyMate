@@ -59,6 +59,13 @@ cambian con sus propias sesiones. El **historial** se puede ver por asignatura.
 - En la sesión, el tiempo del bloque solo avanza mientras estudias. Si hay una duda,
   aparece una pregunta abajo: botones o teclas **S** / **N**.
 - El test se responde con el ratón o con **A**, **B** y **C**; **Enter** pasa a la siguiente.
+- **Minimizar durante la sesión:** StudyMate se puede minimizar o dejar detrás de otras ventanas
+  (se estudie con apuntes, tablet u ordenador) y sigue contando con las mismas reglas (móvil,
+  ausencia…). Mientras tanto aparece abajo a la derecha una **ventana pequeña flotante**,
+  estilo Discord (`ui/mini_ventana.py`): el compañero, la asignatura, el estado con su color,
+  el tiempo estudiado y lo que queda. Si hay una duda, se responde ahí mismo (Sí / No); si el
+  móvil no está en su zona, aparece «Lo he guardado». Se puede arrastrar y con «↗» o doble
+  clic se vuelve a StudyMate. Al llegar el test o el final, StudyMate se abre sola.
 - Sin `GROQ_API_KEY` funciona igual, con el plan básico y sin test.
 - **Apuntes:** en el cuestionario de cada asignatura se pueden subir PDF, Word (.docx) o
   texto. Se quedan guardados en esa asignatura (solo su texto, en

@@ -174,6 +174,8 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         f"- minutos_estudio entre {MIN_ESTUDIO} y {maximo} en cada bloque.\n"
         f"- minutos_test = {minutos_test(perfil)} en todos los bloques "
         f"({'el estudiante quiere test' if perfil.con_test else 'el estudiante no quiere test'}).\n"
+        + ("- Estudia con el ordenador (apuntes en pantalla, ejercicios o código): los "
+           "objetivos pueden incluir tareas en el ordenador.\n" if perfil.con_ordenador else "") +
         f"- minutos_descanso entre {MIN_DESCANSO} y {MAX_DESCANSO}; en el último bloque puede ser 0.\n"
         f"- La suma de todos los minutos no puede pasar de {perfil.tiempo_disponible_min}.\n"
         "- Usa exactamente los nombres de los temas que da el estudiante y que todos "
