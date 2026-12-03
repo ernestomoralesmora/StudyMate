@@ -97,6 +97,8 @@ class PantallaHistorial(Pagina):
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tabla.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.tabla.setCursor(Qt.PointingHandCursor)
+        self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tabla.setMouseTracking(True)  # para el resaltado al pasar el ratón
         self.tabla.setAccessibleName("Sesiones. Pulsa Enter o haz doble clic para ver una entera")
         # Doble clic o Enter en una fila: se abre la sesión con la pantalla del resumen.
         self.tabla.activated.connect(lambda indice: self._ver(indice.row()))

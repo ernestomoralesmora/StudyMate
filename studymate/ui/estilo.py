@@ -114,10 +114,15 @@ QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar::handle:vertical {{ background: {BORDE}; border-radius: 5px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QTableWidget {{ background: {SUPERFICIE}; border: 1px solid {BORDE}; border-radius: 12px;
-    gridline-color: {BORDE}; }}
+    gridline-color: {BORDE}; outline: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QHeaderView::section {{ background: {SUPERFICIE_2}; color: {TEXTO_2}; border: 0;
     border-bottom: 1px solid {BORDE}; padding: 8px; font-weight: 700; }}
-QTableWidget::item {{ padding: 6px; }}
-QTableWidget::item:selected {{ background: {SUPERFICIE_2}; color: {ACENTO}; }}
+/* Filas de las tablas: al pasar el ratón se aclaran un poco y la elegida queda resaltada
+   con un fondo verde suave y una línea arriba y abajo (sin el recuadro de puntos). */
+QTableWidget::item {{ padding: 6px; border-top: 1px solid transparent; border-bottom: 1px solid transparent; }}
+QTableWidget::item:hover {{ background: rgba(57, 255, 136, 0.06); }}
+QTableWidget::item:selected {{ background: rgba(57, 255, 136, 0.16); color: {TEXTO};
+    border-top: 1px solid rgba(57, 255, 136, 0.55); border-bottom: 1px solid rgba(57, 255, 136, 0.55); }}
 QToolTip {{ background: {SUPERFICIE}; color: {TEXTO}; border: 1px solid {BORDE}; }}
 """
