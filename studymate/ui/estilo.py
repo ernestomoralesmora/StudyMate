@@ -41,6 +41,7 @@ QLabel#subtitulo {{ font-size: 15px; color: {TEXTO_2}; }}
 QLabel#seccion {{ font-size: 13px; font-weight: 700; color: {TEXTO_2}; letter-spacing: 1px; }}
 QLabel#grande {{ font-size: 64px; font-weight: 700; }}
 QLabel#cifra {{ font-size: 24px; font-weight: 700; }}
+QLabel#cifra_pequena {{ font-size: 18px; font-weight: 700; }}
 QLabel#nota {{ color: {TEXTO_2}; font-size: 13px; }}
 QLabel#error {{ color: {AUSENTE}; }}
 QLabel#aviso {{ background: #2A2410; border: 1px solid {DUDOSO}; border-radius: 10px;

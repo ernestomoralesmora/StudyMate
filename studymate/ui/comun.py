@@ -41,7 +41,7 @@ def tarjeta(*hijos, espacio: int = 12, margen: int = 20) -> QFrame:
 
 
 # Textos de una sola línea (cifras grandes, rótulos): sin ajuste de línea.
-UNA_LINEA = ("cifra", "grande", "seccion")
+UNA_LINEA = ("cifra", "cifra_pequena", "grande", "seccion")
 
 
 def etiqueta(texto: str = "", nombre: str | None = None, ajustar: bool | None = None) -> QLabel:

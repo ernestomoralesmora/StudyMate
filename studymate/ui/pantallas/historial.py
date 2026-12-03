@@ -22,7 +22,8 @@ class GraficaSemana(QWidget):
     def __init__(self):
         super().__init__()
         self.datos: list = []
-        self.setMinimumHeight(170)
+        self.setMinimumHeight(96)
+        self.setMaximumHeight(110)
         self.setAccessibleName("Minutos estudiados en los últimos 7 días")
 
     def set_datos(self, datos) -> None:
@@ -41,7 +42,7 @@ class GraficaSemana(QWidget):
         maximo = max(max(m for _, m in self.datos), 1)
         n = len(self.datos)
         hueco = self.width() / n
-        alto_barras = self.height() - 44
+        alto_barras = self.height() - 40
         for i, (dia, mins) in enumerate(self.datos):
             ancho = min(42, hueco * 0.6)
             x = i * hueco + (hueco - ancho) / 2
@@ -68,20 +69,24 @@ class PantallaHistorial(Pagina):
         self.cifras = {}
         self.asignaturas: list[str] = []  # las del zoo ahora mismo
         rejilla = QGridLayout()
-        rejilla.setHorizontalSpacing(24)
+        rejilla.setHorizontalSpacing(20)
+        rejilla.setVerticalSpacing(0)
         for i, (clave, texto) in enumerate([("sesiones", "sesiones"), ("minutos_total", "min en total"),
                                            ("minutos_semana", "min esta semana"),
                                            ("media_puntuacion", "nota media"),
                                            ("acierto_test", "% aciertos en tests")]):
-            cifra = etiqueta("0", "cifra")
+            cifra = etiqueta("0", "cifra_pequena")
             self.cifras[clave] = cifra
             rejilla.addWidget(cifra, 0, i)
             rejilla.addWidget(etiqueta(texto, "nota"), 1, i)
         self.grafica = GraficaSemana()
-        arriba = QHBoxLayout()
-        arriba.setSpacing(16)
-        arriba.addWidget(tarjeta(etiqueta("EN TOTAL", "seccion"), rejilla), 3)
-        arriba.addWidget(tarjeta(etiqueta("ÚLTIMOS 7 DÍAS (MIN)", "seccion"), self.grafica), 2)
+        # Abajo y compacto: lo principal es la lista de sesiones.
+        abajo = QHBoxLayout()
+        abajo.setSpacing(16)
+        totales = tarjeta(etiqueta("EN TOTAL", "seccion"), rejilla, espacio=8, margen=14)
+        semana = tarjeta(etiqueta("ÚLTIMOS 7 DÍAS (MIN)", "seccion"), self.grafica, espacio=4, margen=14)
+        abajo.addWidget(totales, 3)
+        abajo.addWidget(semana, 2)
 
         self.tabla = QTableWidget(0, len(self.COLUMNAS))
         self.tabla.setHorizontalHeaderLabels(self.COLUMNAS)
@@ -124,10 +129,10 @@ class PantallaHistorial(Pagina):
         capa.setSpacing(16)
         capa.addWidget(etiqueta("Historial", "titulo"))
         capa.addLayout(fila_filtro)
-        capa.addLayout(arriba)
         capa.addWidget(self.vacio)
         capa.addWidget(self.pista)
         capa.addWidget(self.tabla, 1)
+        capa.addLayout(abajo)
         capa.addLayout(fila)
 
     def al_mostrar(self) -> None:
