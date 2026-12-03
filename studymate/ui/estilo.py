@@ -122,7 +122,8 @@ QHeaderView::section {{ background: {SUPERFICIE_2}; color: {TEXTO_2}; border: 0;
    con un fondo verde suave y una línea arriba y abajo (sin el recuadro de puntos). */
 QTableWidget::item {{ padding: 6px; border-top: 1px solid transparent; border-bottom: 1px solid transparent; }}
 QTableWidget::item:hover {{ background: rgba(57, 255, 136, 0.06); }}
-QTableWidget::item:selected {{ background: rgba(57, 255, 136, 0.16); color: {TEXTO};
+QTableWidget::item:selected, QTableWidget::item:selected:!active {{ background: rgba(57, 255, 136, 0.16);
+    color: {TEXTO};
     border-top: 1px solid rgba(57, 255, 136, 0.55); border-bottom: 1px solid rgba(57, 255, 136, 0.55); }}
 QToolTip {{ background: {SUPERFICIE}; color: {TEXTO}; border: 1px solid {BORDE}; }}
 """

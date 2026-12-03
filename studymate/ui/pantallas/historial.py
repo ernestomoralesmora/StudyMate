@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QEvent, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -99,6 +99,9 @@ class PantallaHistorial(Pagina):
         self.tabla.setCursor(Qt.PointingHandCursor)
         self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabla.setMouseTracking(True)  # para el resaltado al pasar el ratón
+        # Al pinchar fuera de la tabla, la fila elegida deja de estar marcada (antes se
+        # quedaba con el color de «sin foco» de Windows, muy claro y con el texto borroso).
+        self.tabla.installEventFilter(self)
         self.tabla.setAccessibleName("Sesiones. Pulsa Enter o haz doble clic para ver una entera")
         # Doble clic o Enter en una fila: se abre la sesión con la pantalla del resumen.
         self.tabla.activated.connect(lambda indice: self._ver(indice.row()))
@@ -120,6 +123,7 @@ class PantallaHistorial(Pagina):
         fila_filtro.addStretch()
 
         self.ver = boton("Ver la sesión", "primario", lambda: self._ver(self.tabla.currentRow()))
+        self.ver.setFocusPolicy(Qt.NoFocus)  # pulsarlo no le quita el foco a la tabla
         self.ver.setEnabled(False)
         fila = QHBoxLayout()
         fila.addWidget(boton("Volver al zoo", None, lambda: ventana.ir("inicio")))
@@ -191,3 +195,17 @@ class PantallaHistorial(Pagina):
     def _ver(self, fila: int) -> None:
         if 0 <= fila < len(self.registros):
             self.ventana.ver_sesion(self.registros[fila])
+
+    def eventFilter(self, objeto, evento):  # noqa: N802 (nombre de Qt)
+        if objeto is self.tabla and evento.type() == QEvent.FocusOut \
+                and evento.reason() != Qt.PopupFocusReason:
+            self.tabla.clearSelection()
+            self.tabla.setCurrentItem(None)
+            self.ver.setEnabled(False)
+        return super().eventFilter(objeto, evento)
+
+    def mousePressEvent(self, evento):  # noqa: N802
+        # Un clic en una zona vacía de la pantalla también quita la selección.
+        self.tabla.clearSelection()
+        self.ver.setEnabled(False)
+        super().mousePressEvent(evento)
