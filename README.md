@@ -54,7 +54,8 @@ Recorrido:
    igual que la de cualquier test.
 
 Cada asignatura es independiente: sus temas, sus sesiones, su avance y sus animales solo
-cambian con sus propias sesiones. El **historial** se puede ver por asignatura.
+cambian con sus propias sesiones. El **historial** se puede ver por asignatura, y con doble clic
+(o Enter) en una sesión se abre entera, con la misma pantalla del resumen del final.
 
 - En la sesión, el tiempo del bloque solo avanza mientras estudias. Si hay una duda,
   aparece una pregunta abajo: botones o teclas **S** / **N**.

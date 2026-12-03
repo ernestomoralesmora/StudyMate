@@ -1,10 +1,13 @@
 """Resumen al terminar: nota de la sesión, autocrítica y cómo queda la pecera (RF14)."""
 
+from datetime import datetime
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from studymate.gamificacion import pecera as pc
 from studymate.gamificacion import zoo as z
+from studymate.sesion.historial import RegistroSesion
 
 from .. import estilo
 from ..comun import Pagina, boton, etiqueta, minutos, tarjeta
@@ -71,7 +74,7 @@ class PantallaResumen(Pagina):
         desplazable.setWidgetResizable(True)
         desplazable.setWidget(contenido)
 
-        self.volver = boton("Volver al zoo", "primario", lambda: ventana.ir("inicio"))
+        self.volver = boton("Volver al zoo", "primario", self._volver)
         fila = QHBoxLayout()
         fila.addStretch()
         fila.addWidget(self.volver)
@@ -83,56 +86,85 @@ class PantallaResumen(Pagina):
         capa.addWidget(desplazable, 1)
         capa.addLayout(fila)
 
-    def mostrar(self, resultado: pc.ResultadoCalificacion, recinto: z.Recinto | None,
-                cambios: list[str], controlador, terminada_antes: bool) -> None:
-        c = controlador
-        escala = 60.0 / c.segundos_por_minuto  # en modo prueba, minutos "del plan"
-        cal = resultado.calificacion.value
-        if not resultado.cuenta:
-            self.nota.setText("Sesión demasiado corta: no cuenta para la pecera")
+    def mostrar(self, r: RegistroSesion, recinto: z.Recinto | None, cuenta: bool = True,
+                desde_historial: bool = False) -> None:
+        """Pinta el resumen de una sesión a partir de su registro (el mismo que se guarda
+        en el historial), así se ve igual al acabar y al consultarla después."""
+        self._desde_historial = desde_historial
+        self.volver.setText("Volver al historial" if desde_historial else "Volver al zoo")
+        cal = r.calificacion
+        if not cuenta or cal not in estilo.NOMBRE_CALIFICACION:
+            self.nota.setText("Sesión demasiado corta: no tiene nota")
             self.nota.setStyleSheet(f"color: {estilo.TEXTO_2};")
             self.companero.set_expresion("neutro")
         else:
-            self.nota.setText(f"Sesión {estilo.NOMBRE_CALIFICACION[cal].lower()} · {resultado.puntuacion}/100")
+            self.nota.setText(f"Sesión {estilo.NOMBRE_CALIFICACION[cal].lower()} · {r.puntuacion}/100")
             self.nota.setStyleSheet(f"color: {estilo.COLOR_CALIFICACION[cal]};")
             self.companero.set_expresion({"muy_buena": "feliz", "regular": "concentrado",
                                           "mala": "triste"}[cal])
-        self.titulo.setText("Sesión terminada antes de tiempo" if terminada_antes else "¡Sesión terminada!")
-        estudiado, previsto = c.estudiado_s * escala, c.planificado_s * escala
+        if desde_historial:
+            fecha = datetime.fromisoformat(r.fecha).strftime("%d/%m/%Y a las %H:%M")
+            self.titulo.setText(f"{r.asignatura or 'Sesión'} · {fecha}")
+        else:
+            self.titulo.setText("Sesión terminada antes de tiempo" if r.terminada_antes else "¡Sesión terminada!")
+
+        estudiado, previsto = r.estudiado_min * 60, r.planificado_min * 60
         self.cifras["estudiado"].setText(minutos(estudiado))
         self.cifras["plan"].setText(minutos(previsto))
         self.cifras["aprovechado"].setText(f"{round(100 * min(1, estudiado / previsto)) if previsto else 0} %")
-        self.cifras["perdido"].setText(minutos(c.perdido_s * escala))
-        perfil = getattr(self.ventana, "perfil", None)
-        p = c.plan
-        partes = [f"{sum(b.minutos_estudio for b in p.bloques)} min de estudio"]
-        if any(b.minutos_descanso for b in p.bloques):
-            partes.append(f"{sum(b.minutos_descanso for b in p.bloques)} de descanso")
-        tiempo = f"Tenías {perfil.tiempo_disponible_min} min" if perfil else "El plan"
-        self.tu_tiempo.setText(f"{tiempo}: {', '.join(partes[:-1])}{' y ' if len(partes) > 1 else ''}"
-                               f"{partes[-1]}{' (los tests van aparte)' if perfil and perfil.con_test else ''}. Al coger el "
-                               "móvil o ausentarte, el tiempo sigue corriendo, pero no cuenta como estudiado.")
-        self.cifras["bloques"].setText(f"{c.bloques_completados}/{c.numero_bloques}")
-        self.cifras["test"].setText(f"{c.test_aciertos}/{c.test_total}" if c.test_total else "–")
-        self.cifras["movil"].setText(str(c.pausas_movil))
-        self.cifras["ausente"].setText(str(c.pausas_ausente))
-        if resultado.cuenta:
-            self.desglose.setText(_lista(resultado.desglose) + f"\n\n= {resultado.puntuacion} de 100.  "
-                                  f"Muy buena desde {pc.UMBRAL_MUY_BUENA}; mala por debajo de "
-                                  f"{pc.UMBRAL_MALA}.")
-        else:
+        self.cifras["perdido"].setText("–" if r.perdido_min is None else minutos(r.perdido_min * 60))
+        self.cifras["bloques"].setText(f"{r.bloques_completados}/{r.bloques_totales}")
+        self.cifras["test"].setText(f"{r.test_aciertos}/{r.test_total}" if r.test_total else "–")
+        self.cifras["movil"].setText(str(r.pausas_movil))
+        self.cifras["ausente"].setText(str(r.pausas_ausente))
+
+        partes = [f"{round(r.planificado_min)} min de estudio"]
+        if r.descanso_min:
+            partes.append(f"{r.descanso_min} de descanso")
+        inicio = (f"Tenías {r.tiempo_disponible_min} min" if r.tiempo_disponible_min
+                  else "El plan tenía")
+        self.tu_tiempo.setText(
+            f"{inicio}: {' y '.join(partes)}{' (los tests van aparte)' if r.con_test else ''}. "
+            "Al coger el móvil o ausentarte, el tiempo sigue corriendo, pero no cuenta como estudiado.")
+
+        bien, mejorar, desglose = r.bien, r.mejorar, r.desglose
+        if not (bien or mejorar or desglose):  # sesión guardada antes de que se guardara todo
+            calculo = pc.calificar(pc.ResumenSesion(previsto, estudiado, r.pausas_movil, r.pausas_ausente,
+                                                    r.test_aciertos, r.test_total))
+            bien, mejorar = calculo.bien, calculo.mejorar
+        if desglose and cuenta:
+            self.desglose.setText(_lista(desglose) + f"\n\n= {r.puntuacion} de 100.  Muy buena desde "
+                                  f"{pc.UMBRAL_MUY_BUENA}; mala por debajo de {pc.UMBRAL_MALA}.")
+        elif not cuenta:
             self.desglose.setText(f"Hace falta estudiar al menos {pc.MIN_ESTUDIO_PARA_CONTAR_S // 60} "
                                   "min para que la sesión tenga nota.")
-        self.bien.setText(_lista(resultado.bien) if resultado.bien else "—")
-        self.mejorar.setText(_lista(resultado.mejorar) if resultado.mejorar else "¡Nada! Sigue así.")
+        else:
+            self.desglose.setText("Esta sesión es anterior a que se guardara el detalle de la nota.")
+        self.bien.setText(_lista(bien) if bien else "—")
+        self.mejorar.setText(_lista(mejorar) if mejorar else "¡Nada! Sigue así.")
+
+        cambios = r.cambios
         if recinto is not None:
             self.recinto.show()
             self.recinto.set_recinto(recinto)
-            self.titulo_recinto.setText(f"RECINTO DE {recinto.asignatura.upper()} · {recinto.salud} %")
-            racha = f"Racha: {recinto.texto_racha()}." if recinto.racha_buenas else ""
-            self.cambios.setText(_lista(cambios) + ("\n\n" + racha if racha else ""))
+            momento = " AL ACABAR" if desde_historial else ""
+            self.titulo_recinto.setText(f"RECINTO DE {recinto.asignatura.upper()}{momento} · {recinto.salud} %")
+            racha = f"Racha: {r.racha}." if r.racha else ""
+            texto = _lista(cambios) if cambios else ""
+            self.cambios.setText(texto + ("\n\n" + racha if racha and texto else racha))
         else:
             self.recinto.hide()
             self.titulo_recinto.setText("TU ZOO")
-            self.cambios.setText(_lista(cambios))
+            self.cambios.setText(_lista(cambios) if cambios else "")
         self.volver.setFocus()
+
+    def mostrar_del_historial(self, r: RegistroSesion) -> None:
+        """La misma pantalla, para una sesión guardada. El recinto se dibuja como quedó al
+        acabarla; en las sesiones antiguas (sin ese dato) no se muestra."""
+        recinto = None
+        if r.especie in z.ANIMALES and r.animales is not None:
+            recinto = z.Recinto(r.asignatura, r.especie, animales=r.animales)
+        self.mostrar(r, recinto, cuenta=r.calificacion != "corta", desde_historial=True)
+
+    def _volver(self) -> None:
+        self.ventana.ir("historial" if getattr(self, "_desde_historial", False) else "inicio")

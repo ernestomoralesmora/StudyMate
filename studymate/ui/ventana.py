@@ -397,7 +397,8 @@ class VentanaPrincipal(QMainWindow):
         cambios += self.cambios_tests or [
             f"Sin test, los animales no cambian. Con un {z.NOTA_BIEN} o más en un test llega otro."]
         z.guardar(zoo, self.carpeta)
-        guardar_registro(RegistroSesion(
+        recinto = zoo.recinto(asignatura)
+        registro = RegistroSesion(
             temas=[b.tema for b in self.plan.bloques],
             planificado_min=round(resumen.planificado_s / 60, 1),
             estudiado_min=round(resumen.estudiado_s / 60, 1),
@@ -411,9 +412,27 @@ class VentanaPrincipal(QMainWindow):
             test_total=c.test_total or None,
             origen_plan=self.plan.origen,
             asignatura=asignatura,
-        ), self.carpeta)
+            tiempo_disponible_min=self.perfil.tiempo_disponible_min,
+            descanso_min=sum(b.minutos_descanso for b in self.plan.bloques),
+            con_test=self.perfil.con_test,
+            perdido_min=round(c.perdido_s / 60, 2),
+            terminada_antes=c.terminada_antes,
+            desglose=resultado.desglose,
+            bien=resultado.bien,
+            mejorar=resultado.mejorar,
+            cambios=cambios,
+            especie=recinto.especie if recinto else "",
+            animales=recinto.animales if recinto else None,
+            racha=recinto.texto_racha() if recinto and recinto.racha_buenas else "",
+        )
+        guardar_registro(registro, self.carpeta)
         self.ir("resumen")
-        self.paginas["resumen"].mostrar(resultado, zoo.recinto(asignatura), cambios, c, c.terminada_antes)
+        self.paginas["resumen"].mostrar(registro, recinto, resultado.cuenta)
+
+    def ver_sesion(self, registro: RegistroSesion) -> None:
+        """Abre una sesión del historial con la misma pantalla del resumen."""
+        self.ir("resumen")
+        self.paginas["resumen"].mostrar_del_historial(registro)
 
     # --- Preguntas del test (se piden al empezar cada bloque) -----------------------------
     def _preparar_test(self, indice: int) -> None:

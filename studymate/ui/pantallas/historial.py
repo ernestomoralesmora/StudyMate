@@ -91,7 +91,16 @@ class PantallaHistorial(Pagina):
         self.tabla.setShowGrid(False)
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tabla.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.tabla.setCursor(Qt.PointingHandCursor)
+        self.tabla.setAccessibleName("Sesiones. Pulsa Enter o haz doble clic para ver una entera")
+        # Doble clic o Enter en una fila: se abre la sesión con la pantalla del resumen.
+        self.tabla.activated.connect(lambda indice: self._ver(indice.row()))
+        self.tabla.itemSelectionChanged.connect(
+            lambda: self.ver.setEnabled(bool(self.tabla.selectedItems())))
+        self.registros: list = []  # el registro de cada fila de la tabla
         self.vacio = etiqueta("Todavía no hay sesiones. ¡La primera te espera!", "subtitulo")
+        self.pista = etiqueta("Haz doble clic en una sesión (o selecciónala y pulsa Enter) para verla "
+                              "entera, como al terminarla.", "nota")
 
         # Cada asignatura va por separado: se puede ver solo una.
         self.filtro = QComboBox()
@@ -103,9 +112,12 @@ class PantallaHistorial(Pagina):
         fila_filtro.addWidget(self.filtro)
         fila_filtro.addStretch()
 
+        self.ver = boton("Ver la sesión", "primario", lambda: self._ver(self.tabla.currentRow()))
+        self.ver.setEnabled(False)
         fila = QHBoxLayout()
         fila.addWidget(boton("Volver al zoo", None, lambda: ventana.ir("inicio")))
         fila.addStretch()
+        fila.addWidget(self.ver)
 
         capa = QVBoxLayout(self)
         capa.setContentsMargins(28, 24, 28, 24)
@@ -114,6 +126,7 @@ class PantallaHistorial(Pagina):
         capa.addLayout(fila_filtro)
         capa.addLayout(arriba)
         capa.addWidget(self.vacio)
+        capa.addWidget(self.pista)
         capa.addWidget(self.tabla, 1)
         capa.addLayout(fila)
 
@@ -122,11 +135,14 @@ class PantallaHistorial(Pagina):
         # asignaturas quitadas siguen guardadas, pero no se muestran.
         self.asignaturas = [r.asignatura for r in z.cargar(self.ventana.carpeta).recintos]
         asignaturas = self.asignaturas
+        antes = self.filtro.currentData() or ""  # al volver de ver una sesión, el mismo filtro
         self.filtro.blockSignals(True)
         self.filtro.clear()
         self.filtro.addItem("Todas", "")
         for a in asignaturas:
             self.filtro.addItem(a, a)
+        if antes in asignaturas:
+            self.filtro.setCurrentIndex(asignaturas.index(antes) + 1)
         self.filtro.blockSignals(False)
         self._pintar()
 
@@ -140,8 +156,11 @@ class PantallaHistorial(Pagina):
             cifra.setText("–" if valor is None else str(valor))
         self.grafica.set_datos(minutos_por_dia(historial))
         self.vacio.setVisible(not historial)
+        self.pista.setVisible(bool(historial))
         self.tabla.setRowCount(0)
-        for r in reversed(historial):
+        self.registros = list(reversed(historial))
+        self.ver.setEnabled(False)
+        for r in self.registros:
             fila = self.tabla.rowCount()
             self.tabla.insertRow(fila)
             fecha = datetime.fromisoformat(r.fecha).strftime("%d/%m/%Y %H:%M")
@@ -161,3 +180,7 @@ class PantallaHistorial(Pagina):
                 if col == 5:
                     item.setForeground(QColor(estilo.COLOR_CALIFICACION.get(r.calificacion, estilo.TEXTO)))
                 self.tabla.setItem(fila, col, item)
+
+    def _ver(self, fila: int) -> None:
+        if 0 <= fila < len(self.registros):
+            self.ventana.ver_sesion(self.registros[fila])

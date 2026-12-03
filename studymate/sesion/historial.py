@@ -30,6 +30,20 @@ class RegistroSesion:
     asignatura: str = ""
     modo_prueba: bool = False
     fecha: str = field(default_factory=lambda: datetime.now().isoformat(timespec="minutes"))
+    # Lo demás que se ve en el resumen, para poder volver a verlo desde el historial
+    # (las sesiones antiguas no lo tienen: se muestra lo que se pueda).
+    tiempo_disponible_min: int | None = None
+    descanso_min: int = 0
+    con_test: bool = False
+    perdido_min: float | None = None
+    terminada_antes: bool = False
+    desglose: list[str] = field(default_factory=list)
+    bien: list[str] = field(default_factory=list)
+    mejorar: list[str] = field(default_factory=list)
+    cambios: list[str] = field(default_factory=list)
+    especie: str = ""           # animal del recinto y cuántos tenía al acabar
+    animales: int | None = None
+    racha: str = ""
 
     @property
     def dia(self) -> date:
