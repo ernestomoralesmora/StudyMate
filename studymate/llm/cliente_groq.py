@@ -21,13 +21,16 @@ ESQUEMA_TEST = {
             "type": "array",
             "items": {
                 "type": "object",
+                # La respuesta correcta se pide como TEXTO (no como letra) y antes que las
+                # incorrectas: así el modelo no puede equivocarse de letra. La app coloca
+                # luego las tres opciones y reparte la correcta entre A, B y C.
                 "properties": {
                     "enunciado": {"type": "string"},
-                    "opciones": {"type": "array", "items": {"type": "string"}},
-                    "correcta": {"type": "string", "enum": ["A", "B", "C"]},
+                    "respuesta_correcta": {"type": "string"},
                     "explicacion": {"type": "string"},
+                    "incorrectas": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["enunciado", "opciones", "correcta", "explicacion"],
+                "required": ["enunciado", "respuesta_correcta", "explicacion", "incorrectas"],
                 "additionalProperties": False,
             },
         },

@@ -68,6 +68,20 @@ def main():
     ok(len({p["enunciado"] for p in preguntas}) == 25, "todas distintas")
     consultar, _ = modelo([[pregunta(i) for i in range(10)]])
     ok(len(generar_preguntas("Apuntes.", consultar, 1)) == 5, "por debajo del mínimo se hacen 5")
+    print("\nFormato actual: la correcta como texto (no como letra)")
+    nueva = normalizar({"enunciado": "¿Capital de Francia?", "respuesta_correcta": "París",
+                        "explicacion": "Lo dicen los apuntes.", "incorrectas": ["Roma", "Lyon"]})
+    ok(nueva["opciones"][0] == "París" and nueva["correcta"] == "A", "la correcta es la respuesta_correcta")
+    ok(normalizar({"enunciado": "¿X?", "respuesta_correcta": "Sí", "explicacion": "e",
+                   "incorrectas": ["Sí", "No"]}) is None, "una incorrecta igual a la correcta se descarta")
+    ok(normalizar({"enunciado": "¿X?", "respuesta_correcta": "Sí", "explicacion": "e",
+                   "incorrectas": ["No"]}) is None, "hacen falta dos incorrectas")
+    consultar, _ = modelo([[{"enunciado": f"¿P{i}?", "respuesta_correcta": f"bien{i}", "explicacion": "e",
+                             "incorrectas": [f"mal{i}", f"peor{i}"]} for i in range(10)]])
+    hechas = generar_preguntas("Apuntes.", consultar, 10)
+    ok(all(p["opciones"]["ABC".index(p["correcta"])] == f"bien{i}" for i, p in enumerate(hechas)),
+       "tras repartir las letras, la correcta sigue siendo la buena")
+
     print("\nLa correcta se reparte entre A, B y C")
     from collections import Counter
     import random

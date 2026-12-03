@@ -7,6 +7,10 @@ modelo no se pierda con tests largos, se piden de POR_PETICION en POR_PETICION.
 El modelo a veces devuelve alguna pregunta mal formada (dos opciones iguales,
 cuatro opciones, sin explicación…). En vez de tirar el test entero:
 
+La respuesta correcta se pide como TEXTO, junto con su explicación y antes que las dos
+incorrectas. Antes se pedía la letra, y a veces el modelo marcaba una letra que no
+era la de la explicación. Las letras las pone la aplicación (repartir_correctas).
+
 1. Se arreglan los fallos sin importancia (espacios, opciones que empiezan por «A.»).
 2. Las preguntas que siguen mal se descartan.
 3. Si faltan preguntas, se piden solo las que faltan (como mucho MAX_INTENTOS veces).
@@ -39,8 +43,15 @@ def normalizar(pregunta) -> dict | None:
     if not isinstance(pregunta, dict):
         return None
     enunciado, explicacion = _texto(pregunta.get("enunciado")), _texto(pregunta.get("explicacion"))
-    opciones = pregunta.get("opciones")
-    correcta = _texto(pregunta.get("correcta")).upper()[:1]
+    if "respuesta_correcta" in pregunta:  # formato actual: la buena como texto y dos incorrectas
+        incorrectas = pregunta.get("incorrectas")
+        if not isinstance(incorrectas, list):
+            return None
+        opciones = [pregunta.get("respuesta_correcta"), *incorrectas]
+        correcta = "A"  # de momento la primera; repartir_correctas la cambia de sitio
+    else:  # formato antiguo: tres opciones y la letra de la correcta
+        opciones = pregunta.get("opciones")
+        correcta = _texto(pregunta.get("correcta")).upper()[:1]
     if not enunciado or not explicacion or correcta not in LETRAS:
         return None
     if not isinstance(opciones, list) or len(opciones) != 3:
@@ -80,12 +91,13 @@ def _peticion(apuntes: str, cuantas: int, ya_hechas: list[dict]) -> str:
     peticion = (
         f"Genera {cuantas} preguntas tipo test basadas únicamente en los apuntes. "
         'Devuelve un objeto JSON con una clave "preguntas" que contiene el array, sin Markdown. '
-        "Cada pregunta debe tener 'enunciado', 'opciones' (EXACTAMENTE tres textos, todos "
-        "distintos entre sí, en orden A, B y C, sin poner la letra delante), 'correcta' "
-        "(A, B o C) y 'explicacion'. Solo una opción es correcta. "
-        "La explicación debe justificar la respuesta con el contenido de los apuntes, sin "
-        "mencionar la letra de ninguna opción.\n\n"
-        "La opción correcta y su explicación deben coincidir exactamente. "
+        "Cada pregunta debe tener, en este orden: 'enunciado'; 'respuesta_correcta' (el TEXTO "
+        "de la única respuesta correcta según los apuntes); 'explicacion' (por qué esa respuesta "
+        "es la correcta, con el contenido de los apuntes, sin mencionar letras); e 'incorrectas' "
+        "(EXACTAMENTE dos textos falsos pero creíbles, distintos entre sí y de la correcta). "
+        "No pongas letras delante de las respuestas.\n\n"
+        "La respuesta correcta y su explicación deben coincidir exactamente, y ninguna "
+        "incorrecta puede ser también verdadera según los apuntes. "
         "Respeta distinciones como antes, durante y después. "
         "Reparte las preguntas entre distintos conceptos de los apuntes.\n\n"
     )
