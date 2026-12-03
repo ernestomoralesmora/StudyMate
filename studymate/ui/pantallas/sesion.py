@@ -6,7 +6,7 @@ botones o con las teclas S y N. Si el móvil se mueve de su sitio, suena un avis
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout,
                                QProgressBar, QVBoxLayout)
 
 from studymate.vision.estados import Estado
@@ -14,7 +14,7 @@ from studymate.vision.observacion import SitioMovil
 
 from .. import estilo
 from ..camara_widget import CamaraWidget
-from ..comun import Interruptor, Pagina, boton, etiqueta, minutos, tarjeta
+from ..comun import Interruptor, Pagina, boton, etiqueta, minutos, preguntar, tarjeta
 from ..companero import Companero
 
 
@@ -195,11 +195,9 @@ class PantallaSesion(Pagina):
         self.setFocus()
 
     def _terminar(self) -> None:
-        respuesta = QMessageBox.question(
-            self, "Terminar la sesión",
-            "¿Seguro que quieres terminar ya? La sesión se calificará con lo que llevas.",
-        )
-        if respuesta == QMessageBox.Yes:
+        if preguntar(self, "Terminar la sesión",
+                     "¿Seguro que quieres terminar ya? La sesión se calificará con lo que llevas.",
+                     si="Sí, terminar", no="No, seguir estudiando"):
             self.ventana.terminar_sesion()
 
     def keyPressEvent(self, evento):

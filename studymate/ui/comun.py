@@ -3,7 +3,7 @@
 import cv2
 from PySide6.QtCore import QRectF, QRegularExpression, QSize, QThread, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegularExpressionValidator
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QFrame, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QFrame, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS, OPCIONES_PREGUNTAS
 
@@ -232,3 +232,18 @@ class Interruptor(QAbstractButton):
         p.setBrush(QColor("#07110D") if self._pos > 0.5 else QColor(estilo.TEXTO_2))
         p.drawEllipse(QRectF(x, r.y() + 3, lado, lado))
         p.end()
+
+
+def preguntar(padre, titulo: str, texto: str, si: str = "Sí", no: str = "No") -> bool:
+    """Pregunta de sí o no con los botones en español (los de Qt salen como «Yes» y «No»).
+    Por defecto está marcado «No», para no hacer nada sin querer al pulsar Enter."""
+    caja = QMessageBox(padre)
+    caja.setIcon(QMessageBox.Question)
+    caja.setWindowTitle(titulo)
+    caja.setText(texto)
+    boton_si = caja.addButton(si, QMessageBox.YesRole)
+    boton_no = caja.addButton(no, QMessageBox.NoRole)
+    caja.setDefaultButton(boton_no)
+    caja.setEscapeButton(boton_no)
+    caja.exec()
+    return caja.clickedButton() is boton_si

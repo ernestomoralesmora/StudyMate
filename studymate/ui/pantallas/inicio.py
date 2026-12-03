@@ -9,7 +9,7 @@ from studymate.gamificacion import zoo as z
 from studymate.sesion.historial import cargar_historial, estadisticas
 
 from .. import estilo
-from ..comun import Pagina, boton, etiqueta, tarjeta
+from ..comun import Pagina, boton, etiqueta, preguntar, tarjeta
 from ..companero import Companero
 from ..dialogo_asignatura import DialogoAsignatura
 from ..zoo_widget import AnimalIcono, RecintoWidget
@@ -310,12 +310,9 @@ class PantallaInicio(Pagina):
             self.al_mostrar()
 
     def _quitar(self, recinto: z.Recinto) -> None:
-        respuesta = QMessageBox.question(
-            self, "Quitar asignatura",
-            f"¿Quitar {recinto.asignatura} del zoo? Se pierden su recinto, sus "
-            f"{recinto.animal.plural} y su avance. No se puede deshacer.",
-        )
-        if respuesta == QMessageBox.Yes:
+        if preguntar(self, "Quitar asignatura",
+                     f"¿Quitar {recinto.asignatura} del zoo? Se pierden su recinto, sus "
+                     f"{recinto.animal.plural} y su avance. No se puede deshacer.", si="Sí, quitar"):
             zoo = z.cargar(self.ventana.carpeta)
             zoo.quitar(recinto.asignatura)
             z.guardar(zoo, self.ventana.carpeta)

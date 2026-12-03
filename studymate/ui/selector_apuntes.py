@@ -7,12 +7,12 @@ guardan por asignatura (llm/apuntes.py: BibliotecaApuntes, solo su texto).
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout,
                                QVBoxLayout, QWidget)
 
 from studymate.llm.apuntes import BibliotecaApuntes, ErrorApuntes
 
-from .comun import boton, etiqueta
+from .comun import boton, etiqueta, preguntar
 
 
 def nombre_tema(archivo: str) -> str:
@@ -95,10 +95,8 @@ class SelectorApuntes(QWidget):
         self._mostrar(marcados)
 
     def _quitar(self, id_documento: str, nombre: str) -> None:
-        respuesta = QMessageBox.question(
-            self, "Quitar apuntes", f"¿Quitar «{nombre}» de los apuntes de {self.asignatura}? "
-            "Tendrías que volver a subirlo para usarlo.")
-        if respuesta != QMessageBox.Yes:
+        if not preguntar(self, "Quitar apuntes", f"¿Quitar «{nombre}» de los apuntes de {self.asignatura}? "
+                         "Tendrías que volver a subirlo para usarlo.", si="Sí, quitar"):
             return
         marcados = self.marcados() - {id_documento}
         self.biblioteca.quitar(id_documento)
