@@ -77,7 +77,6 @@ class VentanaPrincipal(QMainWindow):
         self.motor: MotorDeteccion | None = None
         self.controlador: ControladorSesion | None = None
         # (asignatura, resultado) de la última sesión, para el panel principal.
-        self.ultima_sesion: tuple[str, pc.ResultadoCalificacion] | None = None
         self._preguntas: dict[int, tuple[str, object]] = {}
         self._trabajos: list[Trabajo] = []
 
@@ -126,7 +125,6 @@ class VentanaPrincipal(QMainWindow):
     def sesion_iniciada(self, usuario: us.Usuario) -> None:
         self.usuario = usuario
         self.carpeta = usuario.carpeta()
-        self.ultima_sesion = None
         self.setWindowTitle(f"StudyMate · {usuario.nombre}")
         # La primera vez (zoo sin asignaturas) se crea el zoo.
         self.ir("inicio" if z.cargar(self.carpeta).recintos else "bienvenida")
@@ -135,7 +133,6 @@ class VentanaPrincipal(QMainWindow):
         self._parar_motor()
         self.usuario = self.carpeta = None
         self.asignatura = ""
-        self.ultima_sesion = None
         self.setWindowTitle("StudyMate")
         self.ir("acceso")
 
@@ -400,8 +397,6 @@ class VentanaPrincipal(QMainWindow):
         cambios += self.cambios_tests or [
             f"Sin test, los animales no cambian. Con un {z.NOTA_BIEN} o más en un test llega otro."]
         z.guardar(zoo, self.carpeta)
-        if resultado.cuenta:
-            self.ultima_sesion = (asignatura, resultado)
         guardar_registro(RegistroSesion(
             temas=[b.tema for b in self.plan.bloques],
             planificado_min=round(resumen.planificado_s / 60, 1),

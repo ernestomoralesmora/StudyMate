@@ -210,15 +210,12 @@ class PantallaInicio(Pagina):
             cifras.addWidget(etiqueta(texto, "nota"), (i // 2) * 2 + 1, i % 2)
         resumen = tarjeta(etiqueta("TU ZOO", "seccion"), cifras)
 
-        self.ultima_titulo = etiqueta("", "cifra", ajustar=True)
-        self.ultima_texto = etiqueta("")
-        self.ultima = tarjeta(etiqueta("TU ÚLTIMA SESIÓN", "seccion"), self.ultima_titulo, self.ultima_texto)
-
+        # Antes había aquí una tarjeta «Tu última sesión» al volver de una sesión; se
+        # solapaba con el resto y repetía lo que ya está en el resumen y el historial.
         lateral = QVBoxLayout()
         lateral.setSpacing(16)
         lateral.addWidget(acciones)
         lateral.addWidget(resumen)
-        lateral.addWidget(self.ultima)
         lateral.addStretch()
         caja_lateral = QWidget()
         caja_lateral.setLayout(lateral)
@@ -253,15 +250,6 @@ class PantallaInicio(Pagina):
         self.companero.set_expresion("neutro" if peor is None else "feliz" if peor.salud >= 80
                                      else "concentrado" if peor.salud > 0 else "triste")
 
-        ultima = self.ventana.ultima_sesion
-        self.ultima.setVisible(ultima is not None)
-        if ultima:
-            asignatura, resultado = ultima
-            cal = resultado.calificacion.value
-            self.ultima_titulo.setText(f"{asignatura}: {estilo.NOMBRE_CALIFICACION[cal].lower()}")
-            self.ultima_titulo.setStyleSheet(f"color: {estilo.COLOR_CALIFICACION[cal]}; font-size: 18px;")
-            consejos = resultado.mejorar or resultado.bien
-            self.ultima_texto.setText("\n".join(f"•  {c}" for c in consejos[:3]))
         self.anadir.setFocus()
 
     def _pintar_recintos(self, zoo: z.Zoo) -> None:
