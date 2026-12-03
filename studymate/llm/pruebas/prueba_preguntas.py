@@ -68,6 +68,19 @@ def main():
     ok(len({p["enunciado"] for p in preguntas}) == 25, "todas distintas")
     consultar, _ = modelo([[pregunta(i) for i in range(10)]])
     ok(len(generar_preguntas("Apuntes.", consultar, 1)) == 5, "por debajo del mínimo se hacen 5")
+    print("\nLa correcta se reparte entre A, B y C")
+    from collections import Counter
+    import random
+    from studymate.llm.preguntas import repartir_correctas
+    todas_a = [{"enunciado": f"P{i}", "opciones": [f"bien{i}", f"mal{i}", f"peor{i}"], "correcta": "A",
+                "explicacion": "x"} for i in range(10)]
+    repartidas = repartir_correctas(todas_a, random.Random(1))
+    cuenta = Counter(p["correcta"] for p in repartidas)
+    ok(sorted(cuenta.values()) == [3, 3, 4], f"con 10 preguntas, 4-3-3 ({dict(cuenta)})")
+    ok(all(p["opciones"]["ABC".index(p["correcta"])] == f"bien{i}" for i, p in enumerate(repartidas)),
+       "la correcta sigue siendo la misma opción, solo cambia de letra")
+    ok(all(sorted(p["opciones"]) == sorted(q["opciones"]) for p, q in zip(repartidas, todas_a)),
+       "no se pierde ninguna opción")
     print("\nTodas las pruebas pasan.")
 
 

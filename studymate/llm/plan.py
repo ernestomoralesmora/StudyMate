@@ -14,7 +14,6 @@ Las funciones reciben `consultar_modelo` (como en preguntas.py) para poder proba
 sin conexión con respuestas inventadas.
 """
 
-import math
 import re
 import sys
 import unicodedata
@@ -23,17 +22,12 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, PerfilSesion
-from studymate.llm.preguntas import MIN_PREGUNTAS
 
 # --- Reglas de tiempos -------------------------------------------------------
 MIN_ESTUDIO = 5          # minutos mínimos de un bloque de estudio
-MINUTOS_POR_PREGUNTA = 0.5  # unos 30 s por pregunta de tres opciones (10 preguntas, 5 min)
-MIN_TEST = 3             # un test más corto no merece la pena (5 preguntas)
-# El estudio tiene prioridad: el test de un bloque dura como mucho la mitad de su
-# estudio, y todos los tests juntos como mucho un tercio del tiempo disponible. Si las
-# preguntas elegidas no caben, se hacen menos (y se avisa con una nota).
-PARTE_TEST_BLOQUE = 0.5
-PARTE_TEST_SESION = 1 / 3
+# El test NO cuenta en el tiempo disponible: va aparte, al acabar el estudio de cada
+# bloque, y dura lo que tarde el estudiante. Así todo el tiempo que da es de estudio
+# (y descansos). En el plan, minutos_test es siempre 0.
 MAX_SIN_USAR = 3         # minutos de estudio que el plan del LLM puede perder respecto al óptimo
 MIN_DESCANSO = 3
 MAX_DESCANSO = 15
@@ -93,36 +87,13 @@ class Plan:
 
 
 def minutos_test(perfil: PerfilSesion) -> int:
-    """Minutos del test de cada bloque, dejando la prioridad al estudio.
-
-    Lo que piden las preguntas elegidas, pero sin pasar de la mitad del estudio de un
-    bloque ni de un tercio del tiempo disponible. Si queda menos de MIN_TEST, no hay test.
-    """
-    if not perfil.con_test:
-        return 0
-    tope = min(int(duracion_maxima_bloque(perfil) * PARTE_TEST_BLOQUE),
-               int(perfil.tiempo_disponible_min * PARTE_TEST_SESION))
-    test = min(duracion_test(perfil), tope)
-    return test if test >= MIN_TEST else 0
-
-
-def duracion_test(perfil: PerfilSesion) -> int:
-    """Lo que duraría el test con las preguntas elegidas (haya tiempo o no)."""
-    return max(MIN_TEST, math.ceil(perfil.preguntas_test * MINUTOS_POR_PREGUNTA))
+    """Minutos del test dentro del plan: 0, porque el test va aparte (no cuenta en el tiempo)."""
+    return 0
 
 
 def preguntas_por_test(perfil: PerfilSesion) -> int:
-    """Preguntas de cada test del plan: las elegidas o, si no caben, las que quepan."""
-    test = minutos_test(perfil)
-    if not test:
-        return 0
-    if test >= duracion_test(perfil):
-        return perfil.preguntas_test
-    return max(MIN_PREGUNTAS, min(perfil.preguntas_test, int(test / MINUTOS_POR_PREGUNTA)))
-
-
-def cabe_test(perfil: PerfilSesion) -> bool:
-    return minutos_test(perfil) > 0
+    """Preguntas de cada test: las que eligió el estudiante (0 si no quiere test)."""
+    return perfil.preguntas_test if perfil.con_test else 0
 
 
 def descanso_base(perfil: PerfilSesion) -> int:
@@ -135,7 +106,7 @@ def descanso_base(perfil: PerfilSesion) -> int:
 def estudio_optimo(perfil: PerfilSesion) -> tuple[int, int]:
     """(número de bloques, minutos de estudio) que dan MÁS tiempo de estudio.
 
-    Cada bloque añade un test y un descanso, así que más bloques no siempre es
+    Cada bloque añade un descanso, así que más bloques no siempre es
     mejor: se prueba cada número de bloques y se queda el que más estudio deja
     (con empate, el de menos bloques).
     """
@@ -208,8 +179,8 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         "concreta de qué aprender), minutos_estudio, minutos_test y minutos_descanso.\n\n"
         "REGLAS (obligatorias):\n"
         f"- minutos_estudio entre {MIN_ESTUDIO} y {maximo} en cada bloque.\n"
-        f"- minutos_test = {minutos_test(perfil)} en todos los bloques "
-        f"({'el estudiante quiere test' if perfil.con_test else 'el estudiante no quiere test'}).\n"
+        "- minutos_test = 0 en todos los bloques: el test, si lo hay, va aparte y no cuenta "
+        "en el tiempo.\n"
         + ("- Estudia con el ordenador (apuntes en pantalla, ejercicios o código): los "
            "objetivos pueden incluir tareas en el ordenador.\n" if perfil.con_ordenador else "") +
         f"- minutos_descanso entre {MIN_DESCANSO} y {MAX_DESCANSO}; en el último bloque puede ser 0.\n"
@@ -217,7 +188,7 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         "- Usa exactamente los nombres de los temas que da el estudiante y que todos "
         "aparezcan. Si hay más temas que bloques, agrupa varios en un bloque "
         "separándolos por comas en 'tema'.\n"
-        f"- Maximiza el tiempo de ESTUDIO: cada bloque añade test y descanso, así que usa "
+        f"- Maximiza el tiempo de ESTUDIO: cada bloque añade un descanso, así que usa "
         f"los menos bloques posibles, cada uno lo más cerca de {maximo} min. El estudio total "
         f"debe ser de al menos {estudio_optimo(perfil)[1] - MAX_SIN_USAR} min. Bloques de "
         "duración parecida.\n"
@@ -278,9 +249,6 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
     if len(perfil.temas) > n:
         notas.append(nota_temas(len(perfil.temas), n))
     notas += notas_test(perfil)
-    if perfil.con_test and not test:
-        avisos.append(f"Con tan poco tiempo el test le quitaría demasiado al estudio: la sesión "
-                      "será solo de estudio.")
     con_test = f", un test de {test} min" if test else ""
     return Plan(
         bloques=bloques,
@@ -295,11 +263,10 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
 
 
 def notas_test(perfil: PerfilSesion) -> list[str]:
-    """Si el test lleva menos preguntas de las elegidas, se explica por qué."""
-    n = preguntas_por_test(perfil)
-    if n and n < perfil.preguntas_test:
-        return [f"Para que el estudio tenga prioridad, cada test será de {n} preguntas "
-                f"({minutos_test(perfil)} min) en vez de {perfil.preguntas_test}."]
+    """Se recuerda que el test va aparte del tiempo de estudio."""
+    if perfil.con_test:
+        return [f"Al acabar cada bloque hay un test de {perfil.preguntas_test} preguntas. No cuenta en "
+                "tu tiempo: lo haces a tu ritmo cuando termina el estudio."]
     return []
 
 

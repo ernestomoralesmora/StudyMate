@@ -99,7 +99,7 @@ class ControladorSesion:
 
     @property
     def toca_test(self) -> bool:
-        return self.con_test and self.bloque.minutos_test > 0
+        return self.con_test  # el test va aparte del tiempo del plan
 
     def duracion_descanso_s(self) -> float:
         return self.bloque.minutos_descanso * self.segundos_por_minuto

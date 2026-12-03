@@ -148,7 +148,7 @@ class PantallaCuestionario(Pagina):
             _pregunta("¿Dónde vas a dejar el móvil?", caja_movil),
             _pregunta("Test", caja_test,
                       f"Elige en la lista o escribe cuántas quieres (de {MIN_PREGUNTAS} a {MAX_PREGUNTAS}). "
-                      "El estudio tiene prioridad: si no caben, cada test llevará menos preguntas."),
+                      "El test va aparte: no se descuenta de tu tiempo de estudio."),
             espacio=14, margen=24,
         )
 

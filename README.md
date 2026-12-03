@@ -259,8 +259,8 @@ interesa el porcentaje más alto; con lo demás, el más bajo.
 Antes de cada sesión, un cuestionario pregunta el tiempo disponible, cuántos minutos
 seguidos aguantas concentrado, el cansancio, los temas, lo que ya sabes y si necesitas el
 móvil o la tablet para estudiar, y si quieres test al final de cada bloque (por defecto,
-sí) y de cuántas preguntas (por defecto 10; medio minuto por pregunta, y el test nunca pasa de la mitad del estudio del bloque ni de un tercio de la sesión: si no cabe, lleva menos preguntas). Con eso,
-Groq propone un plan de bloques (estudio + test + descanso) que
+sí) y de cuántas preguntas (por defecto 10). El test va aparte: no se descuenta del tiempo disponible, que es todo para estudiar y descansar. Con eso,
+Groq propone un plan de bloques (estudio + descanso; el test va aparte) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
 menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado.
 

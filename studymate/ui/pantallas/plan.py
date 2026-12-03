@@ -69,8 +69,9 @@ class PantallaPlan(Pagina):
             self.capa_contenido.addWidget(etiqueta(f"ℹ  {nota}", "nota"))
         for i, b in enumerate(plan.bloques, start=1):
             partes = [f"{b.minutos_estudio} min de estudio"]
-            if b.minutos_test:
-                partes.append(f"{b.minutos_test} min de test")
+            perfil = getattr(self.ventana, "perfil", None)
+            if perfil is not None and perfil.con_test:
+                partes.append(f"test de {perfil.preguntas_test} preguntas (aparte)")
             if b.minutos_descanso and i < len(plan.bloques):
                 partes.append(f"{b.minutos_descanso} min de descanso")
             nombre = etiqueta(f"Bloque {i} · {b.tema}", "cifra", ajustar=True)

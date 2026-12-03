@@ -15,6 +15,7 @@ Solo si tras esos intentos no hay las preguntas pedidas, se avisa del error.
 """
 
 import json
+import random
 import re
 from collections.abc import Callable
 
@@ -53,6 +54,28 @@ def normalizar(pregunta) -> dict | None:
             "explicacion": explicacion}
 
 
+def repartir_correctas(preguntas: list[dict], azar: random.Random | None = None) -> list[dict]:
+    """Coloca la respuesta correcta en A, B o C de forma repartida.
+
+    Los modelos suelen poner casi siempre la correcta en la A. Aquí se decide antes
+    cuántas veces toca cada letra (lo más parecido posible: con 10 preguntas, 4-3-3),
+    se barajan esas letras y se mueve la opción correcta a la que le toca. Las otras
+    dos opciones también se barajan.
+    """
+    azar = azar or random.Random()
+    letras = [LETRAS[i % len(LETRAS)] for i in range(len(preguntas))]
+    azar.shuffle(letras)
+    repartidas = []
+    for pregunta, letra in zip(preguntas, letras):
+        opciones = pregunta["opciones"]
+        buena = opciones[LETRAS.index(pregunta["correcta"])]
+        otras = [o for i, o in enumerate(opciones) if LETRAS[i] != pregunta["correcta"]]
+        azar.shuffle(otras)
+        otras.insert(LETRAS.index(letra), buena)
+        repartidas.append({**pregunta, "opciones": otras, "correcta": letra})
+    return repartidas
+
+
 def _peticion(apuntes: str, cuantas: int, ya_hechas: list[dict]) -> str:
     peticion = (
         f"Genera {cuantas} preguntas tipo test basadas únicamente en los apuntes. "
@@ -60,7 +83,8 @@ def _peticion(apuntes: str, cuantas: int, ya_hechas: list[dict]) -> str:
         "Cada pregunta debe tener 'enunciado', 'opciones' (EXACTAMENTE tres textos, todos "
         "distintos entre sí, en orden A, B y C, sin poner la letra delante), 'correcta' "
         "(A, B o C) y 'explicacion'. Solo una opción es correcta. "
-        "La explicación debe justificar la respuesta con el contenido de los apuntes.\n\n"
+        "La explicación debe justificar la respuesta con el contenido de los apuntes, sin "
+        "mencionar la letra de ninguna opción.\n\n"
         "La opción correcta y su explicación deben coincidir exactamente. "
         "Respeta distinciones como antes, durante y después. "
         "Reparte las preguntas entre distintos conceptos de los apuntes.\n\n"
@@ -105,7 +129,7 @@ def generar_preguntas(
                 validas.append(buena)
                 vistas.add(buena["enunciado"].casefold())
         if len(validas) >= cuantas:
-            return validas[:cuantas]
+            return repartir_correctas(validas[:cuantas])
 
     raise ValueError(f"El asistente solo ha preparado bien {len(validas)} de {cuantas} "
                      f"preguntas ({ultimo_fallo or 'faltaban preguntas'}).")

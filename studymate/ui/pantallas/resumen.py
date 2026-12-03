@@ -106,14 +106,12 @@ class PantallaResumen(Pagina):
         perfil = getattr(self.ventana, "perfil", None)
         p = c.plan
         partes = [f"{sum(b.minutos_estudio for b in p.bloques)} min de estudio"]
-        if any(b.minutos_test for b in p.bloques):
-            partes.append(f"{sum(b.minutos_test for b in p.bloques)} de test")
         if any(b.minutos_descanso for b in p.bloques):
             partes.append(f"{sum(b.minutos_descanso for b in p.bloques)} de descanso")
         tiempo = f"Tenías {perfil.tiempo_disponible_min} min" if perfil else "El plan"
         self.tu_tiempo.setText(f"{tiempo}: {', '.join(partes[:-1])}{' y ' if len(partes) > 1 else ''}"
-                               f"{partes[-1]}. Al coger el móvil o ausentarte, el tiempo "
-                               "sigue corriendo, pero no cuenta como estudiado.")
+                               f"{partes[-1]}{' (los tests van aparte)' if perfil and perfil.con_test else ''}. Al coger el "
+                               "móvil o ausentarte, el tiempo sigue corriendo, pero no cuenta como estudiado.")
         self.cifras["bloques"].setText(f"{c.bloques_completados}/{c.numero_bloques}")
         self.cifras["test"].setText(f"{c.test_aciertos}/{c.test_total}" if c.test_total else "–")
         self.cifras["movil"].setText(str(c.pausas_movil))

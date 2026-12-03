@@ -425,8 +425,6 @@ class VentanaPrincipal(QMainWindow):
         if not self.perfil.con_test or indice in self._preguntas:
             return
         bloque = self.plan.bloques[indice]
-        if not bloque.minutos_test:
-            return
         texto = (f"Tema del bloque: {bloque.tema}\nObjetivo del bloque: {bloque.objetivo}\n\n"
                  + (para_test(self.apuntes, bloque.tema, bloque.objetivo, preguntas_por_test(self.perfil))
                     if self.apuntes
