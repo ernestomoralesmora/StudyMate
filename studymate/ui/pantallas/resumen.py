@@ -133,8 +133,8 @@ class PantallaResumen(Pagina):
                                                     r.test_aciertos, r.test_total))
             bien, mejorar = calculo.bien, calculo.mejorar
         if desglose and cuenta:
-            self.desglose.setText(_lista(desglose) + f"\n\n= {r.puntuacion} de 100.  Muy buena desde "
-                                  f"{pc.UMBRAL_MUY_BUENA}; mala por debajo de {pc.UMBRAL_MALA}.")
+            self.desglose.setText(_lista(desglose) + f"\n\nMuy buena desde {pc.UMBRAL_MUY_BUENA}; mala por "
+                                  f"debajo de {pc.UMBRAL_MALA}.")
         elif not cuenta:
             self.desglose.setText(f"Hace falta estudiar al menos {pc.MIN_ESTUDIO_PARA_CONTAR_S // 60} "
                                   "min para que la sesión tenga nota.")

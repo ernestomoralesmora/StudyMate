@@ -33,15 +33,15 @@ def main() -> None:
     mala = pc.calificar(pc.ResumenSesion(3600, 1500, pausas_movil=4, pausas_ausente=2))
     comprobar(mala.calificacion == pc.Calificacion.MALA, f"42 % y el móvil 4 veces → mala ({mala.puntuacion})")
     movil = pc.calificar(pc.ResumenSesion(3600, 3600, pausas_movil=3))
-    comprobar(movil.puntuacion == 88, f"coger el móvil 3 veces resta 12 aunque se estudie todo ({movil.puntuacion})")
-    muchas = pc.calificar(pc.ResumenSesion(300, 300, pausas_movil=7, pausas_ausente=3, test_aciertos=8, test_total=10))
-    comprobar(muchas.puntuacion == 80 + 16 - 20 - 6 and len(muchas.desglose) == 4,
-              f"el móvil y las ausencias tienen tope y se explica el cálculo ({muchas.puntuacion})")
+    comprobar(movil.puntuacion == 100, "la nota es solo el tiempo: el móvil baja la nota por el rato perdido")
+    ocho = pc.calificar(pc.ResumenSesion(600, 480, pausas_movil=2))
+    comprobar(ocho.puntuacion == 80 and "8:00 min de los 10:00 min" in ocho.desglose[0],
+              f"10 min previstos y 8 estudiados: un 80 ({ocho.desglose[0]})")
     corta = pc.calificar(pc.ResumenSesion(1800, 120))
     comprobar(not corta.cuenta, "una sesión de 2 minutos no cambia la pecera")
     con_test = pc.calificar(pc.ResumenSesion(3600, 2800, test_aciertos=5, test_total=5))
     sin_test = pc.calificar(pc.ResumenSesion(3600, 2800))
-    comprobar(0 < con_test.puntuacion - sin_test.puntuacion <= pc.PESO_TEST, "el test suma (hasta 20 puntos)")
+    comprobar(con_test.puntuacion == sin_test.puntuacion, "el test no cambia la nota de la sesión (cambia el zoo)")
 
     comprobar(buena.bien and not mala.bien, "autocrítica: la sesión buena tiene puntos fuertes")
     comprobar(any("móvil" in x for x in mala.mejorar), "autocrítica: la mala señala el móvil como lo que mejorar")

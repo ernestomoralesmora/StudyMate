@@ -320,13 +320,10 @@ del final de un bloque como el que se hace con «Hacer un test» (nota sobre 10)
 La nota y el cambio se ven al acabar el test. Las sesiones no cambian los animales, pero
 se califican y se guardan en el avance de cada asignatura. Cada bloque de estudio dura sus
 minutos en el reloj (se respeta el tiempo que dijiste que tenías), pero solo cuenta como
-estudiado el rato en que estás estudiando de verdad. La puntuación de la sesión (de 0 a 100) es:
-
-- hasta **80 por el tiempo**: el porcentaje del estudio previsto que has estudiado de verdad
-  (100 si la sesión no tiene test);
-- hasta **20 por el test**: el porcentaje de aciertos;
-- **−4 por cada vez que coges el móvil** (como mucho −20) y **−2 por cada ausencia** (como
-  mucho −10). Si el estado parpadea y vuelve en menos de 10 s, cuenta una sola vez.
+estudiado el rato en que estás estudiando de verdad. La nota de la sesión (de 0 a 100) es el
+**porcentaje del estudio previsto que has estudiado de verdad**: si tenías 10 min y has estudiado
+8, un 80. Coger el móvil o ausentarte la baja porque ese rato no cuenta; el test no influye en
+esta nota (cambia el zoo).
 
 Muy buena desde 80 y mala por debajo de 50. Las sesiones de menos de 5 minutos no cuentan.
 Al acabar, el resumen muestra el estudio previsto, el estudiado de verdad, el tiempo perdido

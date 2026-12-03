@@ -17,17 +17,9 @@ ARCHIVO = "pecera.json"
 MIN_ESTUDIO_PARA_CONTAR_S = 5 * 60   # una sesión más corta no cambia la pecera
 UMBRAL_MUY_BUENA = 80                # puntuación ≥ 80 → muy buena
 UMBRAL_MALA = 50                     # puntuación < 50 → mala
-# Puntuación (de 0 a 100):
-#   tiempo: PESO_TIEMPO × (estudiado de verdad / estudio previsto)  (100 si no hay test)
-#   test:   PESO_TEST × (aciertos / preguntas)
-#   menos el móvil y las ausencias, con un tope: el tiempo perdido ya baja la parte
-#   del tiempo, así que esto solo castiga un poco interrumpirse a menudo.
-PESO_TIEMPO = 80
-PESO_TEST = 20
-PENALIZACION_PAUSA_MOVIL = 4         # puntos por cada vez que se coge el móvil
-MAX_PENALIZACION_MOVIL = 20
-PENALIZACION_PAUSA_AUSENTE = 2       # puntos por cada ausencia
-MAX_PENALIZACION_AUSENTE = 10
+# Puntuación (de 0 a 100): el porcentaje del estudio previsto que se ha estudiado de
+# verdad. Si tenías 10 min y has estudiado 8, un 80. El móvil y las ausencias ya bajan
+# la nota porque ese rato no cuenta como estudiado; el test no influye (cambia el zoo).
 
 # --- Ajustes de la pecera -------------------------------------------------------
 MAX_PECES = 12
@@ -83,28 +75,14 @@ def calificar(resumen: ResumenSesion) -> ResultadoCalificacion:
     previsto = max(resumen.planificado_s, resumen.estudiado_s, 1.0)
     aprovechamiento = min(1.0, resumen.estudiado_s / previsto)
     pct = round(aprovechamiento * 100)
-    peso_tiempo = PESO_TIEMPO if resumen.test_total else 100
-    p_tiempo = round(peso_tiempo * aprovechamiento)
-    desglose = [f"+{p_tiempo} de {peso_tiempo} por el tiempo (has estudiado el {pct} % de lo previsto)"]
+    puntos = pct
+    desglose = [f"Has estudiado {_min(resumen.estudiado_s)} de los {_min(previsto)} previstos: "
+                f"{pct} de 100"]
     motivos = [f"Has estudiado el {pct} % del tiempo previsto."]
-    puntos = p_tiempo
+    if resumen.pausas_movil or resumen.pausas_ausente:
+        desglose.append("El rato con el móvil o fuera no cuenta como estudiado: por eso baja.")
     if resumen.test_total:
-        acierto = (resumen.test_aciertos or 0) / resumen.test_total
-        p_test = round(PESO_TEST * acierto)
-        puntos += p_test
-        desglose.append(f"+{p_test} de {PESO_TEST} por el test ({resumen.test_aciertos} de "
-                        f"{resumen.test_total})")
         motivos.append(f"Test: {resumen.test_aciertos}/{resumen.test_total} aciertos.")
-    if resumen.pausas_movil:
-        p = min(MAX_PENALIZACION_MOVIL, PENALIZACION_PAUSA_MOVIL * resumen.pausas_movil)
-        puntos -= p
-        desglose.append(f"−{p} por coger el móvil {_veces(resumen.pausas_movil)}")
-        motivos.append(f"Has cogido el móvil {_veces(resumen.pausas_movil)}.")
-    if resumen.pausas_ausente:
-        p = min(MAX_PENALIZACION_AUSENTE, PENALIZACION_PAUSA_AUSENTE * resumen.pausas_ausente)
-        puntos -= p
-        desglose.append(f"−{p} por ausentarte {_veces(resumen.pausas_ausente)}")
-        motivos.append(f"Te has ausentado {_veces(resumen.pausas_ausente)}.")
     puntos = int(round(max(0, min(100, puntos))))
     bien, mejorar = _autocritica(resumen, aprovechamiento)
     if puntos >= UMBRAL_MUY_BUENA:
@@ -114,6 +92,12 @@ def calificar(resumen: ResumenSesion) -> ResultadoCalificacion:
     else:
         cal = Calificacion.REGULAR
     return ResultadoCalificacion(cal, puntos, motivos, bien=bien, mejorar=mejorar, desglose=desglose)
+
+
+def _min(segundos: float) -> str:
+    """Minutos y segundos, como en el resto de la aplicación (8:30)."""
+    s = int(round(segundos))
+    return f"{s // 60}:{s % 60:02d} min"
 
 
 def _veces(n: int) -> str:
