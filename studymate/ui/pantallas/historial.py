@@ -2,8 +2,8 @@
 
 from datetime import datetime
 
-from PySide6.QtCore import QEvent, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -99,14 +99,18 @@ class PantallaHistorial(Pagina):
         self.tabla.setCursor(Qt.PointingHandCursor)
         self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabla.setMouseTracking(True)  # para el resaltado al pasar el ratón
-        # Al pinchar fuera de la tabla, la fila elegida deja de estar marcada (antes se
-        # quedaba con el color de «sin foco» de Windows, muy claro y con el texto borroso).
-        self.tabla.installEventFilter(self)
+        # Sin el foco, la fila elegida se pinta igual que con él: antes Windows le ponía
+        # su color de «sin foco», muy claro y con el texto casi invisible.
+        paleta = self.tabla.palette()
+        for grupo in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            paleta.setColor(grupo, QPalette.Highlight, QColor("#17392A"))
+            paleta.setColor(grupo, QPalette.HighlightedText, QColor(estilo.TEXTO))
+        self.tabla.setPalette(paleta)
         self.tabla.setAccessibleName("Sesiones. Pulsa Enter o haz doble clic para ver una entera")
         # Doble clic o Enter en una fila: se abre la sesión con la pantalla del resumen.
         self.tabla.activated.connect(lambda indice: self._ver(indice.row()))
-        self.tabla.itemSelectionChanged.connect(
-            lambda: self.ver.setEnabled(bool(self.tabla.selectedItems())))
+        self.tabla.itemSelectionChanged.connect(self._seleccion_cambiada)
+        self._elegida = -1  # fila elegida (la usa «Ver la sesión»)
         self.registros: list = []  # el registro de cada fila de la tabla
         self.vacio = etiqueta("Todavía no hay sesiones. ¡La primera te espera!", "subtitulo")
         self.pista = etiqueta("Haz doble clic en una sesión (o selecciónala y pulsa Enter) para verla "
@@ -116,14 +120,13 @@ class PantallaHistorial(Pagina):
         self.filtro = QComboBox()
         self.filtro.setMinimumWidth(280)
         self.filtro.setAccessibleName("Asignatura")
-        self.filtro.currentIndexChanged.connect(self._pintar)
+        self.filtro.currentIndexChanged.connect(self._pintar)  # al cambiar, se vuelve a pintar (sin elegida)
         fila_filtro = QHBoxLayout()
         fila_filtro.addWidget(etiqueta("Asignatura:", None, ajustar=False))
         fila_filtro.addWidget(self.filtro)
         fila_filtro.addStretch()
 
-        self.ver = boton("Ver la sesión", "primario", lambda: self._ver(self.tabla.currentRow()))
-        self.ver.setFocusPolicy(Qt.NoFocus)  # pulsarlo no le quita el foco a la tabla
+        self.ver = boton("Ver la sesión", "primario", lambda: self._ver(self._elegida))
         self.ver.setEnabled(False)
         fila = QHBoxLayout()
         fila.addWidget(boton("Volver al zoo", None, lambda: ventana.ir("inicio")))
@@ -196,13 +199,10 @@ class PantallaHistorial(Pagina):
         if 0 <= fila < len(self.registros):
             self.ventana.ver_sesion(self.registros[fila])
 
-    def eventFilter(self, objeto, evento):  # noqa: N802 (nombre de Qt)
-        if objeto is self.tabla and evento.type() == QEvent.FocusOut \
-                and evento.reason() != Qt.PopupFocusReason:
-            self.tabla.clearSelection()
-            self.tabla.setCurrentItem(None)
-            self.ver.setEnabled(False)
-        return super().eventFilter(objeto, evento)
+    def _seleccion_cambiada(self) -> None:
+        filas = self.tabla.selectionModel().selectedRows()
+        self._elegida = filas[0].row() if filas else -1
+        self.ver.setEnabled(self._elegida >= 0)
 
     def mousePressEvent(self, evento):  # noqa: N802
         # Un clic en una zona vacía de la pantalla también quita la selección.
