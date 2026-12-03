@@ -21,7 +21,7 @@ class OpcionMovil(QPushButton):
 
     def __init__(self, icono: str, titulo: str, texto: str):
         super().__init__()
-        self.setObjectName("opcion")
+        self.setObjectName("tarjeta_opcion")
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName(f"{titulo}. {texto}")
@@ -148,7 +148,7 @@ class PantallaCuestionario(Pagina):
             _pregunta("¿Dónde vas a dejar el móvil?", caja_movil),
             _pregunta("Test", caja_test,
                       f"Elige en la lista o escribe cuántas quieres (de {MIN_PREGUNTAS} a {MAX_PREGUNTAS}). "
-                      "Cada pregunta es un minuto de test dentro del plan."),
+                      "El estudio tiene prioridad: si no caben, cada test llevará menos preguntas."),
             espacio=14, margen=24,
         )
 

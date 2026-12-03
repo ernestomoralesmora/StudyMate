@@ -17,9 +17,17 @@ ARCHIVO = "pecera.json"
 MIN_ESTUDIO_PARA_CONTAR_S = 5 * 60   # una sesión más corta no cambia la pecera
 UMBRAL_MUY_BUENA = 80                # puntuación ≥ 80 → muy buena
 UMBRAL_MALA = 50                     # puntuación < 50 → mala
-PENALIZACION_PAUSA_MOVIL = 8         # puntos por cada vez que se coge el móvil
-PENALIZACION_PAUSA_AUSENTE = 4       # puntos por cada ausencia
-BONUS_TEST_MAX = 5                   # el test es opcional y pesa poco
+# Puntuación (de 0 a 100):
+#   tiempo: PESO_TIEMPO × (estudiado de verdad / estudio previsto)  (100 si no hay test)
+#   test:   PESO_TEST × (aciertos / preguntas)
+#   menos el móvil y las ausencias, con un tope: el tiempo perdido ya baja la parte
+#   del tiempo, así que esto solo castiga un poco interrumpirse a menudo.
+PESO_TIEMPO = 80
+PESO_TEST = 20
+PENALIZACION_PAUSA_MOVIL = 4         # puntos por cada vez que se coge el móvil
+MAX_PENALIZACION_MOVIL = 20
+PENALIZACION_PAUSA_AUSENTE = 2       # puntos por cada ausencia
+MAX_PENALIZACION_AUSENTE = 10
 
 # --- Ajustes de la pecera -------------------------------------------------------
 MAX_PECES = 12
@@ -60,6 +68,7 @@ class ResultadoCalificacion:
     puntuacion: int
     motivos: list[str]
     cuenta: bool = True            # False si la sesión fue demasiado corta
+    desglose: list[str] = field(default_factory=list)  # de dónde sale la puntuación
     bien: list[str] = field(default_factory=list)      # autocrítica: qué ha ido bien
     mejorar: list[str] = field(default_factory=list)   # autocrítica: qué cambiar la próxima vez
 
@@ -73,20 +82,29 @@ def calificar(resumen: ResumenSesion) -> ResultadoCalificacion:
         )
     previsto = max(resumen.planificado_s, resumen.estudiado_s, 1.0)
     aprovechamiento = min(1.0, resumen.estudiado_s / previsto)
-    puntos = 100 * aprovechamiento
-    motivos = [f"Has estudiado el {round(aprovechamiento * 100)} % del tiempo previsto."]
-    if resumen.pausas_movil:
-        puntos -= PENALIZACION_PAUSA_MOVIL * resumen.pausas_movil
-        motivos.append(f"Has cogido el móvil {resumen.pausas_movil} "
-                       f"{'vez' if resumen.pausas_movil == 1 else 'veces'}.")
-    if resumen.pausas_ausente:
-        puntos -= PENALIZACION_PAUSA_AUSENTE * resumen.pausas_ausente
-        motivos.append(f"Te has ausentado {resumen.pausas_ausente} "
-                       f"{'vez' if resumen.pausas_ausente == 1 else 'veces'}.")
+    pct = round(aprovechamiento * 100)
+    peso_tiempo = PESO_TIEMPO if resumen.test_total else 100
+    p_tiempo = round(peso_tiempo * aprovechamiento)
+    desglose = [f"+{p_tiempo} de {peso_tiempo} por el tiempo (has estudiado el {pct} % de lo previsto)"]
+    motivos = [f"Has estudiado el {pct} % del tiempo previsto."]
+    puntos = p_tiempo
     if resumen.test_total:
         acierto = (resumen.test_aciertos or 0) / resumen.test_total
-        puntos += BONUS_TEST_MAX * acierto
+        p_test = round(PESO_TEST * acierto)
+        puntos += p_test
+        desglose.append(f"+{p_test} de {PESO_TEST} por el test ({resumen.test_aciertos} de "
+                        f"{resumen.test_total})")
         motivos.append(f"Test: {resumen.test_aciertos}/{resumen.test_total} aciertos.")
+    if resumen.pausas_movil:
+        p = min(MAX_PENALIZACION_MOVIL, PENALIZACION_PAUSA_MOVIL * resumen.pausas_movil)
+        puntos -= p
+        desglose.append(f"−{p} por coger el móvil {_veces(resumen.pausas_movil)}")
+        motivos.append(f"Has cogido el móvil {_veces(resumen.pausas_movil)}.")
+    if resumen.pausas_ausente:
+        p = min(MAX_PENALIZACION_AUSENTE, PENALIZACION_PAUSA_AUSENTE * resumen.pausas_ausente)
+        puntos -= p
+        desglose.append(f"−{p} por ausentarte {_veces(resumen.pausas_ausente)}")
+        motivos.append(f"Te has ausentado {_veces(resumen.pausas_ausente)}.")
     puntos = int(round(max(0, min(100, puntos))))
     bien, mejorar = _autocritica(resumen, aprovechamiento)
     if puntos >= UMBRAL_MUY_BUENA:
@@ -95,7 +113,7 @@ def calificar(resumen: ResumenSesion) -> ResultadoCalificacion:
         cal = Calificacion.MALA
     else:
         cal = Calificacion.REGULAR
-    return ResultadoCalificacion(cal, puntos, motivos, bien=bien, mejorar=mejorar)
+    return ResultadoCalificacion(cal, puntos, motivos, bien=bien, mejorar=mejorar, desglose=desglose)
 
 
 def _veces(n: int) -> str:
@@ -107,7 +125,9 @@ def _autocritica(r: ResumenSesion, aprovechamiento: float) -> tuple[list[str], l
     bien: list[str] = []
     mejorar: list[str] = []
     pct = round(aprovechamiento * 100)
-    if aprovechamiento >= 0.9:
+    if aprovechamiento >= 0.995:
+        bien.append("He aprovechado todo el tiempo de estudio.")
+    elif aprovechamiento >= 0.9:
         bien.append(f"He aprovechado casi todo el tiempo ({pct} %).")
     elif aprovechamiento < 0.75:
         mejorar.append(f"Solo he estudiado el {pct} % del tiempo previsto. "

@@ -6,8 +6,8 @@ Uso:  python -m studymate.llm.pruebas.prueba_plan
 from studymate.llm.cliente_groq import ErrorConexionLLM
 from studymate.llm.cuestionario import PerfilSesion
 from studymate.llm.plan import (
-    MINUTOS_TEST,
     _a_plan,
+    preguntas_por_test,
     estudio_optimo,
     describir_plan,
     duracion_maxima_bloque,
@@ -18,9 +18,12 @@ from studymate.llm.plan import (
 )
 
 
+MINUTOS_TEST = 5  # 10 preguntas a medio minuto cada una
+
+
 def perfil(**cambios) -> PerfilSesion:
     datos = dict(
-        tiempo_disponible_min=70,
+        tiempo_disponible_min=60,
         concentracion_min=20,
         cansancio=2,
         temas=["Tema 1", "Tema 2"],
@@ -63,7 +66,7 @@ def main() -> None:
               "justificacion": "Dos bloques de 20 min."}
     plan = generar_plan(p, lambda _: valido)
     total = 40 + 2 * MINUTOS_TEST + 5
-    comprobar(plan.origen == "llm" and plan.total == total, f"se acepta tal cual ({total} de 70 min)")
+    comprobar(plan.origen == "llm" and plan.total == total, f"se acepta tal cual ({total} de 60 min)")
 
     print("\nTiempos mal: se arreglan sin volver a preguntar (se quedan sus temas y objetivos)")
     peticiones = []
@@ -135,15 +138,24 @@ def main() -> None:
     comprobar([b.minutos_estudio for b in pb.bloques] == [20, 20], "2 bloques de 20 min (40 de estudio)")
     print(describir_plan(pb))
 
-    print("\nEl test dura según las preguntas elegidas (1 min por pregunta)")
+    print("\nEl estudio tiene prioridad sobre el test (medio minuto por pregunta)")
+    pc = perfil(tiempo_disponible_min=15, concentracion_min=10, temas=["Tema 1"])
+    pb = plan_basico(pc)
+    comprobar([(b.minutos_estudio, b.minutos_test) for b in pb.bloques] == [(10, 5)],
+              "15 min y 10 de concentración: 10 de estudio y 5 de test (antes, 5 y 10)")
     p5 = perfil(preguntas_test=5)
     pb = plan_basico(p5)
-    comprobar(all(b.minutos_test == 5 for b in pb.bloques), "test de 5 preguntas: 5 min")
-    comprobar(not validar_plan(pb, p5), "y el plan es válido")
+    comprobar(all(b.minutos_test == 3 for b in pb.bloques) and not validar_plan(pb, p5),
+              "test de 5 preguntas: 3 min, y el plan es válido")
     p30 = perfil(tiempo_disponible_min=30, preguntas_test=30)
     pb = plan_basico(p30)
-    comprobar(all(b.minutos_test == 0 for b in pb.bloques) and any("30 preguntas" in a for a in pb.avisos),
-              "30 preguntas no caben en 30 min: sin test y se avisa")
+    comprobar(pb.bloques[0].minutos_test == 10 and preguntas_por_test(p30) == 20
+              and any("20 preguntas" in n for n in pb.notas),
+              "30 preguntas en 30 min: el test se queda en 10 min (20 preguntas) y se explica")
+    corto = perfil(tiempo_disponible_min=10, concentracion_min=10, temas=["Tema 1"])
+    pb = plan_basico(corto)
+    comprobar(pb.bloques[0].minutos_test == 3 and pb.bloques[0].minutos_estudio == 7,
+              "10 min: 7 de estudio y un test corto de 3 (5 preguntas)")
     try:
         perfil(preguntas_test=80)
         raise AssertionError("debería fallar")
@@ -188,7 +200,7 @@ def main() -> None:
     finally:
         builtins.input = original
 
-    print("\nEjemplo de plan básico (70 min, 20 min de concentración):\n")
+    print("\nEjemplo de plan básico (60 min, 20 min de concentración):\n")
     print(describir_plan(plan_basico(p)))
     print("\nTodas las pruebas pasan.")
 

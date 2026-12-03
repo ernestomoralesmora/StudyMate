@@ -25,7 +25,7 @@ from studymate.gamificacion import zoo as z
 from studymate.llm.apuntes import limite_test, para_plan, para_test, seleccionar, unir
 from studymate.llm.cliente_groq import consultar_groq
 from studymate.llm.cuestionario import PerfilSesion
-from studymate.llm.plan import Plan, generar_plan, plan_basico
+from studymate.llm.plan import Plan, generar_plan, plan_basico, preguntas_por_test
 from studymate.llm.preguntas import NUM_PREGUNTAS, generar_preguntas
 from studymate.sesion.controlador import ControladorSesion, Fase
 from studymate.sesion.historial import RegistroSesion, guardar_registro
@@ -174,7 +174,7 @@ class VentanaPrincipal(QMainWindow):
         """Cuántas preguntas tiene el test que se está haciendo."""
         if self.test_libre:
             return getattr(self, "preguntas_libre", NUM_PREGUNTAS)
-        return self.perfil.preguntas_test if self.perfil else NUM_PREGUNTAS
+        return preguntas_por_test(self.perfil) if self.perfil else NUM_PREGUNTAS
 
     def titulo_test(self) -> str:
         if self.test_libre:
@@ -247,7 +247,7 @@ class VentanaPrincipal(QMainWindow):
             pagina.con_instantanea(inst)
         c = self.controlador
         if c is not None and inst is not None and motor.en_sesion and c.fase == Fase.ESTUDIO:
-            if c.actualizar(inst.estado, inst.estudiado_s):
+            if c.actualizar(inst.estado, inst.estudiado_s, time.monotonic()):
                 self._cambio_fase()
         self._actualizar_mini(inst)
 
@@ -428,11 +428,11 @@ class VentanaPrincipal(QMainWindow):
         if not bloque.minutos_test:
             return
         texto = (f"Tema del bloque: {bloque.tema}\nObjetivo del bloque: {bloque.objetivo}\n\n"
-                 + (para_test(self.apuntes, bloque.tema, bloque.objetivo, self.perfil.preguntas_test)
+                 + (para_test(self.apuntes, bloque.tema, bloque.objetivo, preguntas_por_test(self.perfil))
                     if self.apuntes
                     else "No hay apuntes: pregunta por los conceptos básicos de este tema."))
         self._preguntas[indice] = ("cargando", None)
-        cuantas = self.perfil.preguntas_test
+        cuantas = preguntas_por_test(self.perfil)
         self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas), indice,
                      self._preguntas_listas, self._preguntas_fallo)
 

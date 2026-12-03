@@ -3,17 +3,23 @@
 Sigue el plan bloque a bloque: ESTUDIO -> TEST (si lo quiere) -> DESCANSO
 (menos tras el último bloque) -> siguiente bloque ... -> TERMINADA.
 
-Un bloque de estudio termina cuando se ha estudiado *de verdad* su tiempo
-(el que cuenta la cámara), no cuando pasan los minutos del reloj. Así, si coge
-el móvil, el bloque se alarga lo que haya estado sin estudiar.
+Un bloque de estudio dura sus minutos en el RELOJ, para respetar el tiempo que el
+estudiante dijo que tenía. Mientras, el temporizador de la cámara solo cuenta lo
+que estudia de verdad: si coge el móvil o se va, ese rato no suma. Así el resumen
+compara el estudio previsto con el estudiado de verdad (antes el bloque se
+alargaba hasta completar el estudio, y los dos tiempos salían siempre iguales).
 
 También cuenta las veces que se coge el móvil o se ausenta (para calificar la
-sesión y la pecera). Es lógica pura: la interfaz le pasa el estado y el tiempo
+sesión). Si el estado parpadea (sale y vuelve en pocos segundos), cuenta una vez. Es lógica pura: la interfaz le pasa el estado y el tiempo
 estudiado que da MotorDeteccion y pregunta qué mostrar.
 """
 
 from dataclasses import dataclass, field
 from enum import Enum
+
+# Una vuelta al mismo motivo de pausa (móvil o ausencia) en menos de esto es la misma
+# vez: la detección puede pasar un momento por «Dudoso» o «Estudiando» y volver.
+MISMA_PAUSA_S = 10.0
 
 from studymate.gamificacion.pecera import ResumenSesion
 from studymate.llm.plan import Bloque, Plan
@@ -44,7 +50,11 @@ class ControladorSesion:
     test_total: int = 0
     terminada_antes: bool = False
     estudiado_por_bloque: list[float] = field(default_factory=list)
+    bloques_terminados: int = 0     # bloques cuyo tiempo de estudio se ha cumplido en el reloj
     _inicio_bloque_s: float = 0.0
+    _reloj_bloque: float | None = None   # cuándo empezó el bloque (reloj)
+    _ahora: float = 0.0
+    _fin_pausa: dict = field(default_factory=dict)  # estado -> cuándo se salió de él por última vez
     _estado_anterior: Estado | None = None
     _ha_estudiado: bool = False
     _inicio_descanso: float | None = None
@@ -71,12 +81,17 @@ class ControladorSesion:
         return max(0.0, self.estudiado_s - self._inicio_bloque_s)
 
     @property
+    def transcurrido_bloque_s(self) -> float:
+        """Tiempo de reloj del bloque (estudiando o no)."""
+        return 0.0 if self._reloj_bloque is None else max(0.0, self._ahora - self._reloj_bloque)
+
+    @property
     def restante_bloque_s(self) -> float:
-        return max(0.0, self.objetivo_bloque_s - self.estudiado_bloque_s)
+        return max(0.0, self.objetivo_bloque_s - self.transcurrido_bloque_s)
 
     @property
     def progreso_bloque(self) -> float:
-        return min(1.0, self.estudiado_bloque_s / self.objetivo_bloque_s) if self.objetivo_bloque_s else 1.0
+        return min(1.0, self.transcurrido_bloque_s / self.objetivo_bloque_s) if self.objetivo_bloque_s else 1.0
 
     @property
     def planificado_s(self) -> float:
@@ -95,13 +110,18 @@ class ControladorSesion:
         return max(0.0, self.duracion_descanso_s() - (ahora - self._inicio_descanso))
 
     # --- Estudio ----------------------------------------------------------------
-    def actualizar(self, estado: Estado, estudiado_total_s: float) -> bool:
-        """Le llega el estado y el tiempo estudiado del motor. True si cambia la fase."""
+    def actualizar(self, estado: Estado, estudiado_total_s: float, ahora: float) -> bool:
+        """Le llega el estado, el tiempo estudiado del motor y la hora (reloj, en s).
+        True si cambia la fase."""
         if self.fase != Fase.ESTUDIO:
             return False
+        self._ahora = ahora
+        if self._reloj_bloque is None:
+            self._reloj_bloque = ahora
+            self._inicio_bloque_s = estudiado_total_s
         self._contar_pausa(estado)
         self.estudiado_s = estudiado_total_s
-        if self.estudiado_bloque_s >= self.objetivo_bloque_s:
+        if self.transcurrido_bloque_s >= self.objetivo_bloque_s:
             self._fin_estudio_bloque()
             return True
         return False
@@ -110,15 +130,22 @@ class ControladorSesion:
         anterior, self._estado_anterior = self._estado_anterior, estado
         if estado == Estado.ESTUDIANDO:
             self._ha_estudiado = True
+        if anterior in (Estado.USANDO_MOVIL, Estado.AUSENTE) and estado != anterior:
+            self._fin_pausa[anterior] = self._ahora
         if not self._ha_estudiado or estado == anterior:
             return  # al empezar todavía no se ha sentado: no cuenta como ausencia
-        if estado == Estado.USANDO_MOVIL:
-            self.pausas_movil += 1
-        elif estado == Estado.AUSENTE:
-            self.pausas_ausente += 1
+        if estado in (Estado.USANDO_MOVIL, Estado.AUSENTE):
+            fin = self._fin_pausa.get(estado)
+            if fin is not None and self._ahora - fin < MISMA_PAUSA_S:
+                return  # ha vuelto a lo mismo enseguida: es la misma vez
+            if estado == Estado.USANDO_MOVIL:
+                self.pausas_movil += 1
+            else:
+                self.pausas_ausente += 1
 
     def _fin_estudio_bloque(self) -> None:
         self.estudiado_por_bloque.append(self.estudiado_bloque_s)
+        self.bloques_terminados += 1
         if self.toca_test:
             self.fase = Fase.TEST
         else:
@@ -153,6 +180,7 @@ class ControladorSesion:
     def _siguiente_bloque(self) -> None:
         self.indice += 1
         self._inicio_bloque_s = self.estudiado_s
+        self._reloj_bloque = None  # empieza a contar con la primera actualización
         self._inicio_descanso = None
         self.fase = Fase.ESTUDIO
 
@@ -166,11 +194,17 @@ class ControladorSesion:
     # --- Resultado -----------------------------------------------------------------
     @property
     def bloques_completados(self) -> int:
-        completos = sum(
-            1 for i, s in enumerate(self.estudiado_por_bloque)
-            if s >= self.plan.bloques[i].minutos_estudio * self.segundos_por_minuto - 1
-        )
-        return min(completos, self.numero_bloques)
+        return min(self.bloques_terminados, self.numero_bloques)
+
+    @property
+    def perdido_s(self) -> float:
+        """Tiempo de estudio previsto que se ha ido en pausas (móvil, ausencias, dudas)."""
+        transcurrido = sum(self.plan.bloques[i].minutos_estudio * self.segundos_por_minuto
+                           for i in range(self.bloques_terminados))
+        if self.fase == Fase.ESTUDIO or (self.terminada_antes and
+                                         len(self.estudiado_por_bloque) > self.bloques_terminados):
+            transcurrido += min(self.transcurrido_bloque_s, self.objetivo_bloque_s)
+        return max(0.0, transcurrido - self.estudiado_s)
 
     def resumen(self) -> ResumenSesion:
         """Lo que necesita la pecera para calificar la sesión (en segundos "reales"

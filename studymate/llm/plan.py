@@ -14,6 +14,7 @@ Las funciones reciben `consultar_modelo` (como en preguntas.py) para poder proba
 sin conexión con respuestas inventadas.
 """
 
+import math
 import re
 import sys
 import unicodedata
@@ -22,11 +23,17 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 from studymate.llm.cuestionario import NIVELES_CANSANCIO, NIVELES_CONOCIMIENTO, PerfilSesion
+from studymate.llm.preguntas import MIN_PREGUNTAS
 
 # --- Reglas de tiempos -------------------------------------------------------
 MIN_ESTUDIO = 5          # minutos mínimos de un bloque de estudio
-MINUTOS_TEST = 10        # el test de 10 preguntas, el que viene por defecto
-MINUTOS_POR_PREGUNTA = 1  # el test dura un minuto por pregunta (5 preguntas, 5 min)
+MINUTOS_POR_PREGUNTA = 0.5  # unos 30 s por pregunta de tres opciones (10 preguntas, 5 min)
+MIN_TEST = 3             # un test más corto no merece la pena (5 preguntas)
+# El estudio tiene prioridad: el test de un bloque dura como mucho la mitad de su
+# estudio, y todos los tests juntos como mucho un tercio del tiempo disponible. Si las
+# preguntas elegidas no caben, se hacen menos (y se avisa con una nota).
+PARTE_TEST_BLOQUE = 0.5
+PARTE_TEST_SESION = 1 / 3
 MAX_SIN_USAR = 3         # minutos de estudio que el plan del LLM puede perder respecto al óptimo
 MIN_DESCANSO = 3
 MAX_DESCANSO = 15
@@ -86,20 +93,36 @@ class Plan:
 
 
 def minutos_test(perfil: PerfilSesion) -> int:
-    """Minutos del test de cada bloque. Si no cabe ni un bloque mínimo con su test
-    (p. ej., 10 min disponibles y el test dura 10), la sesión va sin test."""
-    if not perfil.con_test or not cabe_test(perfil):
+    """Minutos del test de cada bloque, dejando la prioridad al estudio.
+
+    Lo que piden las preguntas elegidas, pero sin pasar de la mitad del estudio de un
+    bloque ni de un tercio del tiempo disponible. Si queda menos de MIN_TEST, no hay test.
+    """
+    if not perfil.con_test:
         return 0
-    return duracion_test(perfil)
+    tope = min(int(duracion_maxima_bloque(perfil) * PARTE_TEST_BLOQUE),
+               int(perfil.tiempo_disponible_min * PARTE_TEST_SESION))
+    test = min(duracion_test(perfil), tope)
+    return test if test >= MIN_TEST else 0
 
 
 def duracion_test(perfil: PerfilSesion) -> int:
-    """Lo que dura el test con las preguntas elegidas (haya tiempo o no)."""
-    return max(1, round(perfil.preguntas_test * MINUTOS_POR_PREGUNTA))
+    """Lo que duraría el test con las preguntas elegidas (haya tiempo o no)."""
+    return max(MIN_TEST, math.ceil(perfil.preguntas_test * MINUTOS_POR_PREGUNTA))
+
+
+def preguntas_por_test(perfil: PerfilSesion) -> int:
+    """Preguntas de cada test del plan: las elegidas o, si no caben, las que quepan."""
+    test = minutos_test(perfil)
+    if not test:
+        return 0
+    if test >= duracion_test(perfil):
+        return perfil.preguntas_test
+    return max(MIN_PREGUNTAS, min(perfil.preguntas_test, int(test / MINUTOS_POR_PREGUNTA)))
 
 
 def cabe_test(perfil: PerfilSesion) -> bool:
-    return perfil.tiempo_disponible_min >= MIN_ESTUDIO + duracion_test(perfil)
+    return minutos_test(perfil) > 0
 
 
 def descanso_base(perfil: PerfilSesion) -> int:
@@ -254,9 +277,10 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
     notas = []
     if len(perfil.temas) > n:
         notas.append(nota_temas(len(perfil.temas), n))
+    notas += notas_test(perfil)
     if perfil.con_test and not test:
-        avisos.append(f"No hay tiempo para el test de {perfil.preguntas_test} preguntas "
-                      f"({duracion_test(perfil)} min): la sesión será solo de estudio.")
+        avisos.append(f"Con tan poco tiempo el test le quitaría demasiado al estudio: la sesión "
+                      "será solo de estudio.")
     con_test = f", un test de {test} min" if test else ""
     return Plan(
         bloques=bloques,
@@ -268,6 +292,15 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
         avisos=avisos,
         notas=notas,
     )
+
+
+def notas_test(perfil: PerfilSesion) -> list[str]:
+    """Si el test lleva menos preguntas de las elegidas, se explica por qué."""
+    n = preguntas_por_test(perfil)
+    if n and n < perfil.preguntas_test:
+        return [f"Para que el estudio tenga prioridad, cada test será de {n} preguntas "
+                f"({minutos_test(perfil)} min) en vez de {perfil.preguntas_test}."]
+    return []
 
 
 def nota_temas(temas: int, bloques: int) -> str:
@@ -347,6 +380,7 @@ def reparar_plan(plan: Plan, perfil: PerfilSesion) -> Plan | None:
     arreglado = Plan(bloques, justificacion, origen="llm")
     if len(temas) > n:
         arreglado.notas.append(nota_temas(len(temas), n))
+    arreglado.notas += notas_test(perfil)
     return arreglado if not validar_plan(arreglado, perfil) else None
 
 
@@ -383,6 +417,7 @@ def generar_plan(
                     b.tema = ", ".join(suyos)
             if len(perfil.temas) > len(plan.bloques):
                 plan.notas.append(nota_temas(len(perfil.temas), len(plan.bloques)))
+            plan.notas += notas_test(perfil)
             return plan
         arreglado = reparar_plan(plan, perfil)
         if arreglado is not None:

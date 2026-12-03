@@ -259,7 +259,7 @@ interesa el porcentaje más alto; con lo demás, el más bajo.
 Antes de cada sesión, un cuestionario pregunta el tiempo disponible, cuántos minutos
 seguidos aguantas concentrado, el cansancio, los temas, lo que ya sabes y si necesitas el
 móvil o la tablet para estudiar, y si quieres test al final de cada bloque (por defecto,
-sí) y de cuántas preguntas (por defecto 10; el test dura un minuto por pregunta). Con eso,
+sí) y de cuántas preguntas (por defecto 10; medio minuto por pregunta, y el test nunca pasa de la mitad del estudio del bloque ni de un tercio de la sesión: si no cabe, lleva menos preguntas). Con eso,
 Groq propone un plan de bloques (estudio + test + descanso) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
 menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado.
@@ -317,10 +317,22 @@ del final de un bloque como el que se hace con «Hacer un test» (nota sobre 10)
 | Menos de 5 (suspenso) | se va un animal: −10 % (con 0 %, el recinto se queda vacío y gris) |
 
 La nota y el cambio se ven al acabar el test. Las sesiones no cambian los animales, pero
-se califican y se guardan en el avance de cada asignatura. La puntuación de la sesión parte del **porcentaje del tiempo previsto que se ha estudiado de verdad** y
-resta 8 puntos por cada vez que se coge el móvil y 4 por cada ausencia. El test, si se hace,
-suma como mucho 5. Las sesiones de menos de 5 minutos no cuentan. Al acabar, el resumen
-muestra una **autocrítica** en primera persona: qué ha ido bien y qué mejorar.
+se califican y se guardan en el avance de cada asignatura. Cada bloque de estudio dura sus
+minutos en el reloj (se respeta el tiempo que dijiste que tenías), pero solo cuenta como
+estudiado el rato en que estás estudiando de verdad. La puntuación de la sesión (de 0 a 100) es:
+
+- hasta **80 por el tiempo**: el porcentaje del estudio previsto que has estudiado de verdad
+  (100 si la sesión no tiene test);
+- hasta **20 por el test**: el porcentaje de aciertos;
+- **−4 por cada vez que coges el móvil** (como mucho −20) y **−2 por cada ausencia** (como
+  mucho −10). Si el estado parpadea y vuelve en menos de 10 s, cuenta una sola vez.
+
+Muy buena desde 80 y mala por debajo de 50. Las sesiones de menos de 5 minutos no cuentan.
+Al acabar, el resumen muestra el estudio previsto, el estudiado de verdad, el tiempo perdido
+en pausas, de dónde sale la nota y una **autocrítica** en primera persona.
+
+Al acabar el estudio de cada bloque sale una pantalla de paso («¡Se acabó el tiempo de
+estudio!») y el test empieza cuando pulsas «Empezar el test» o Enter.
 
 - Reglas: `studymate/gamificacion/zoo.py` (la nota y la autocrítica, en `pecera.py`).
 - Dibujo: `studymate/gamificacion/escena_zoo.py` (Python puro; se pinta con QPainter y se

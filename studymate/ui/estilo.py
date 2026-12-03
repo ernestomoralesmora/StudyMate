@@ -72,22 +72,27 @@ QPushButton#primario:hover {{ background: #6BFFA8; }}
 QPushButton#primario:focus {{ border: 2px solid {TEXTO}; }}
 QPushButton#primario:disabled {{ background: #1E5A38; color: #0B1A14; }}
 QPushButton#peligro {{ border-color: {AUSENTE}; color: #FFB3B3; }}
-QPushButton#opcion {{ text-align: left; padding: 12px 16px; min-height: 52px; font-weight: 500;
-                     background: {SUPERFICIE_2}; border: 1px solid {BORDE}; }}
-QPushButton#opcion:hover {{ border-color: {ACENTO}; }}
-QPushButton#correcta {{ text-align: left; padding: 12px 16px; min-height: 52px; background: #10331F;
-                       border: 2px solid {ACENTO}; }}
-QPushButton#fallada {{ text-align: left; padding: 12px 16px; min-height: 52px; background: #3A1616;
-                      border: 2px solid {AUSENTE}; }}
+/* Opciones de los tests: la letra en un círculo y el texto en varias líneas si hace falta */
+QPushButton#opcion, QPushButton#correcta, QPushButton#fallada {{ border-radius: 14px; padding: 0;
+    background: {SUPERFICIE_2}; border: 1px solid {BORDE}; min-height: 60px; }}
+QPushButton#opcion:hover, QPushButton#opcion:focus {{ border: 2px solid {ACENTO}; background: #163126; }}
+QPushButton#correcta {{ background: #10331F; border: 2px solid {ACENTO}; }}
+QPushButton#fallada {{ background: #3A1616; border: 2px solid {AUSENTE}; }}
+QLabel#letra_opcion {{ background: {BORDE}; color: {TEXTO}; border-radius: 17px; font-weight: 700;
+    font-size: 15px; }}
+QPushButton#opcion:hover QLabel#letra_opcion {{ background: {ACENTO}; color: {FONDO}; }}
+QPushButton#correcta QLabel#letra_opcion {{ background: {ACENTO}; color: {FONDO}; }}
+QPushButton#fallada QLabel#letra_opcion {{ background: {AUSENTE}; color: {FONDO}; }}
+QLabel#texto_opcion {{ font-size: 16px; color: {TEXTO}; background: transparent; }}
 QPushButton#animal {{ background: {SUPERFICIE_2}; border: 1px solid {BORDE}; border-radius: 12px; padding: 0;
     min-height: 96px; min-width: 96px; }}
 QPushButton#eleccion {{ background: {SUPERFICIE}; border: 1px solid {BORDE}; border-radius: 16px; padding: 0;
     min-height: 210px; min-width: 220px; max-width: 220px; }}
 QPushButton#eleccion:hover, QPushButton#eleccion:focus {{ border: 2px solid {ACENTO}; background: {SUPERFICIE_2}; }}
-QPushButton#opcion {{ background: {SUPERFICIE_2}; border: 1px solid {BORDE}; border-radius: 14px;
+QPushButton#tarjeta_opcion {{ background: {SUPERFICIE_2}; border: 1px solid {BORDE}; border-radius: 14px;
     padding: 0; min-height: 84px; text-align: left; }}
-QPushButton#opcion:hover, QPushButton#opcion:focus {{ border: 1px solid {ACENTO}; }}
-QPushButton#opcion:checked {{ background: #10331F; border: 2px solid {ACENTO}; }}
+QPushButton#tarjeta_opcion:hover, QPushButton#tarjeta_opcion:focus {{ border: 1px solid {ACENTO}; }}
+QPushButton#tarjeta_opcion:checked {{ background: #10331F; border: 2px solid {ACENTO}; }}
 QLabel#icono_opcion {{ font-size: 30px; min-width: 44px; }}
 QPushButton#animal:checked {{ background: #10331F; border: 2px solid {ACENTO}; }}
 QPushButton#animal:disabled {{ background: {SUPERFICIE}; border: 1px dashed {BORDE}; }}

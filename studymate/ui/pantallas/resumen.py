@@ -32,17 +32,26 @@ class PantallaResumen(Pagina):
 
         self.cifras = {}
         rejilla = QGridLayout()
-        for i, (clave, texto) in enumerate([("estudiado", "estudiado"), ("plan", "previsto"),
-                                           ("bloques", "bloques completos"), ("test", "aciertos en tests"),
-                                           ("movil", "veces con el móvil"), ("ausente", "ausencias")]):
+        rejilla.setHorizontalSpacing(18)
+        rejilla.setVerticalSpacing(2)
+        for i, (clave, texto) in enumerate([
+                ("estudiado", "estudiado de verdad"), ("plan", "estudio previsto"),
+                ("aprovechado", "aprovechado"), ("perdido", "perdido en pausas"),
+                ("bloques", "bloques completos"), ("test", "aciertos en tests"),
+                ("movil", "veces con el móvil"), ("ausente", "ausencias")]):
             cifra = etiqueta("–", "cifra")
             self.cifras[clave] = cifra
-            rejilla.addWidget(cifra, (i // 3) * 2, i % 3)
-            rejilla.addWidget(etiqueta(texto, "nota"), (i // 3) * 2 + 1, i % 3)
+            fila = (i // 4) * 3
+            rejilla.addWidget(cifra, fila, i % 4)
+            rejilla.addWidget(etiqueta(texto, "nota"), fila + 1, i % 4)
+            if i < 4:
+                rejilla.setRowMinimumHeight(fila + 2, 14)
+        self.tu_tiempo = etiqueta("", "nota")
+        self.desglose = etiqueta("")
         self.bien = etiqueta("")
         self.mejorar = etiqueta("")
-        self.motivos = etiqueta("", "nota")
-        autocritica = tarjeta(etiqueta("CÓMO HA IDO", "seccion"), rejilla, self.motivos,
+        autocritica = tarjeta(etiqueta("CÓMO HA IDO", "seccion"), rejilla, self.tu_tiempo,
+                              etiqueta("DE DÓNDE SALE LA NOTA", "seccion"), self.desglose,
                               etiqueta("QUÉ HA IDO BIEN", "seccion"), self.bien,
                               etiqueta("QUÉ PUEDO MEJORAR", "seccion"), self.mejorar)
 
@@ -89,13 +98,33 @@ class PantallaResumen(Pagina):
             self.companero.set_expresion({"muy_buena": "feliz", "regular": "concentrado",
                                           "mala": "triste"}[cal])
         self.titulo.setText("Sesión terminada antes de tiempo" if terminada_antes else "¡Sesión terminada!")
-        self.cifras["estudiado"].setText(minutos(c.estudiado_s * escala))
-        self.cifras["plan"].setText(minutos(c.planificado_s * escala))
+        estudiado, previsto = c.estudiado_s * escala, c.planificado_s * escala
+        self.cifras["estudiado"].setText(minutos(estudiado))
+        self.cifras["plan"].setText(minutos(previsto))
+        self.cifras["aprovechado"].setText(f"{round(100 * min(1, estudiado / previsto)) if previsto else 0} %")
+        self.cifras["perdido"].setText(minutos(c.perdido_s * escala))
+        perfil = getattr(self.ventana, "perfil", None)
+        p = c.plan
+        partes = [f"{sum(b.minutos_estudio for b in p.bloques)} min de estudio"]
+        if any(b.minutos_test for b in p.bloques):
+            partes.append(f"{sum(b.minutos_test for b in p.bloques)} de test")
+        if any(b.minutos_descanso for b in p.bloques):
+            partes.append(f"{sum(b.minutos_descanso for b in p.bloques)} de descanso")
+        tiempo = f"Tenías {perfil.tiempo_disponible_min} min" if perfil else "El plan"
+        self.tu_tiempo.setText(f"{tiempo}: {', '.join(partes[:-1])}{' y ' if len(partes) > 1 else ''}"
+                               f"{partes[-1]}. Al coger el móvil o ausentarte, el tiempo "
+                               "sigue corriendo, pero no cuenta como estudiado.")
         self.cifras["bloques"].setText(f"{c.bloques_completados}/{c.numero_bloques}")
         self.cifras["test"].setText(f"{c.test_aciertos}/{c.test_total}" if c.test_total else "–")
         self.cifras["movil"].setText(str(c.pausas_movil))
         self.cifras["ausente"].setText(str(c.pausas_ausente))
-        self.motivos.setText(" ".join(resultado.motivos))
+        if resultado.cuenta:
+            self.desglose.setText(_lista(resultado.desglose) + f"\n\n= {resultado.puntuacion} de 100.  "
+                                  f"Muy buena desde {pc.UMBRAL_MUY_BUENA}; mala por debajo de "
+                                  f"{pc.UMBRAL_MALA}.")
+        else:
+            self.desglose.setText(f"Hace falta estudiar al menos {pc.MIN_ESTUDIO_PARA_CONTAR_S // 60} "
+                                  "min para que la sesión tenga nota.")
         self.bien.setText(_lista(resultado.bien) if resultado.bien else "—")
         self.mejorar.setText(_lista(resultado.mejorar) if resultado.mejorar else "¡Nada! Sigue así.")
         if recinto is not None:
