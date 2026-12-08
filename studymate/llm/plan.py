@@ -1,4 +1,4 @@
-"""Plan de bloques de estudio personalizado (RF6, RNF5, RNF8).
+"""Plan de bloques de estudio personalizado (RF7, RF8).
 
 1. Se pide a Groq un plan en JSON a partir del cuestionario (y, si los hay, de los apuntes).
 2. La aplicación valida que los tiempos cuadran: cada bloque cabe en la concentración
@@ -505,7 +505,7 @@ def ajustar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
 
 
 def describir_plan(plan: Plan) -> str:
-    """Texto del plan para mostrarlo en consola (y revisarlo antes de empezar, RF10)."""
+    """Texto del plan para mostrarlo en consola (y revisarlo antes de empezar, RF9)."""
     lineas = []
     for aviso in plan.avisos:
         lineas.append(f"⚠ {aviso}")

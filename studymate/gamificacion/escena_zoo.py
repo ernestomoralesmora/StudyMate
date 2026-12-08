@@ -1,4 +1,4 @@
-"""Qué se dibuja en un recinto del zoo, como figuras sencillas (igual que escena.py).
+"""Qué se dibuja en un recinto del zoo, como una lista de figuras sencillas.
 
 - dibujo_animal(especie): el animal en un cuadro de 40x40 (para iconos).
 - construir_recinto(recinto, t): el recinto entero en ANCHO x ALTO, animado.
@@ -8,13 +8,65 @@ las pasa a SVG para probarlas sin interfaz.
 
 import math
 
-from .escena import _curva, _mezcla
-from .zoo import ANIMALES, Recinto
+from .zoo import Recinto
 
 ANCHO, ALTO = 480, 270
 SECO = ("#6B6550", "#3A3628")   # hacia donde va el fondo cuando el recinto está mal
 SUELO_SECO = "#4A4234"
 GRIS = "#8A8F88"
+
+
+def _hex(c):
+    return [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def _mezcla(malo, bueno, t):
+    a, b = _hex(malo), _hex(bueno)
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+def _curva(x0, y0, x1, y1, cx, cy, pasos=12):
+    """Puntos de una curva cuadrática (para hierba, algas y ramas)."""
+    pts = []
+    for i in range(pasos + 1):
+        u = i / pasos
+        x = (1 - u) ** 2 * x0 + 2 * (1 - u) * u * cx + u ** 2 * x1
+        y = (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cy + u ** 2 * y1
+        pts.append((x, y))
+    return pts
+
+
+def escena_a_svg(figuras: list[dict], ancho: int = ANCHO, alto: int = ALTO,
+                 vista: tuple[int, int] = (ANCHO, ALTO), radio: int = 26) -> str:
+    """Convierte la escena a SVG (para pruebas y para el portfolio).
+
+    `vista` es el tamaño lógico de la escena (un recinto del zoo, 480x270).
+    """
+    vw, vh = vista
+    partes = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{ancho}" height="{alto}" viewBox="0 0 {vw} {vh}">',
+              f'<clipPath id="c"><rect width="{vw}" height="{vh}" rx="{radio}"/></clipPath><g clip-path="url(#c)">']
+    for n, f in enumerate(figuras):
+        alfa = f.get("alfa", 1)
+        op = f' opacity="{alfa:.3f}"' if alfa < 1 else ""
+        tipo = f["tipo"]
+        if tipo == "degradado":
+            partes.append(f'<defs><linearGradient id="g{n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{f["arriba"]}"/>'
+                          f'<stop offset="1" stop-color="{f["abajo"]}"/></linearGradient></defs>'
+                          f'<rect x="{f["x"]}" y="{f["y"]}" width="{f["w"]}" height="{f["h"]}" fill="url(#g{n})"/>')
+        elif tipo == "rect":
+            partes.append(f'<rect x="{f["x"]}" y="{f["y"]}" width="{f["w"]}" height="{f["h"]}" fill="{f["relleno"]}"{op}/>')
+        elif tipo == "elipse":
+            partes.append(f'<ellipse cx="{f["cx"]:.1f}" cy="{f["cy"]:.1f}" rx="{f["rx"]:.1f}" ry="{f["ry"]:.1f}" fill="{f["relleno"]}"{op}/>')
+        elif tipo == "circulo_borde":
+            partes.append(f'<circle cx="{f["cx"]:.1f}" cy="{f["cy"]:.1f}" r="{f["r"]}" fill="none" stroke="{f["color"]}" stroke-width="2"{op}/>')
+        elif tipo == "poligono":
+            pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in f["puntos"])
+            partes.append(f'<polygon points="{pts}" fill="{f["relleno"]}"{op}/>')
+        elif tipo == "linea":
+            pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in f["puntos"])
+            partes.append(f'<polyline points="{pts}" fill="none" stroke="{f["color"]}" stroke-width="{f["grosor"]}" stroke-linecap="round" stroke-linejoin="round"{op}/>')
+    partes.append("</g></svg>")
+    return "".join(partes)
 
 
 def _c(cx, cy, r, color):
@@ -101,20 +153,6 @@ def colocar(figuras: list[dict], x: float, y: float, escala: float, espejo: bool
             g["puntos"] = [(px(a), py(b)) for a, b in f["puntos"]]
             if f["tipo"] == "linea":
                 g["grosor"] = max(1.0, f["grosor"] * escala)
-        salida.append(g)
-    return salida
-
-
-def apagar(figuras: list[dict], cuanto: float) -> list[dict]:
-    """Quita color a los dibujos cuando el recinto está mal (0 = igual, 1 = gris)."""
-    if cuanto <= 0:
-        return figuras
-    salida = []
-    for f in figuras:
-        g = dict(f)
-        for clave in ("relleno", "color"):
-            if clave in g:
-                g[clave] = _mezcla(g[clave], GRIS, cuanto)
         salida.append(g)
     return salida
 

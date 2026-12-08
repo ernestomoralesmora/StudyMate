@@ -1,6 +1,4 @@
-"""Cuestionario antes de cada sesión (RF5, RF11): con él se adapta el plan."""
-
-from pathlib import Path
+"""Cuestionario antes de cada sesión (RF6): con él se adapta el plan."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QHBoxLayout, QPlainTextEdit,

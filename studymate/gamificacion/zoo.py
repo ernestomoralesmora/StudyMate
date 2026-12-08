@@ -1,4 +1,4 @@
-"""El zoo: un recinto por asignatura (RF14, evolución de la pecera).
+"""El zoo: un recinto por asignatura (RF17).
 
 Cada asignatura del curso tiene su recinto con un animal que elige el
 estudiante entre 10 (uno distinto por asignatura). El recinto cambia con la
@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .pecera import CARPETA_DATOS, ResultadoCalificacion
+from .calificacion import CARPETA_DATOS, ResultadoCalificacion
 
 ARCHIVO = "zoo.json"
 MAX_RECINTOS = 10

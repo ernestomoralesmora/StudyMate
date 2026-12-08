@@ -185,11 +185,11 @@ Para comparar con los detectores de MediaPipe, los dos scripts de prueba admiten
 **Privacidad:** los fotogramas se procesan en memoria. No se guardan ni se envían a
 internet.
 
-### Zona del móvil (receta de Laura Villa, 30/11)
+### Zona del móvil (receta de Ramón Hervás y Laura Villa, 30/11)
 
 El estudiante deja el móvil en una **zona fija** de la mesa: mejor **de pie en un soporte, de
 cara a la cámara** (YOLO lo reconoce mucho mejor), o tumbado si no hay soporte
-(`MODO_SITIO_MOVIL = "zona"`, `vision/zona_movil.py`):
+(`vision/zona_movil.py`):
 
 1. **Zona fija.** En la preparación se busca el móvil solo (o se rodea con el ratón). Está en
    la zona si YOLO lo ve dentro o si la zona se ve igual que al empezar (comparación en color).
@@ -208,53 +208,13 @@ Para mirar la zona se usa el YOLO más preciso descargado (`MODELO_ZONA = "yolo_
 | En directo | `python -m studymate.vision.pruebas.prueba_zona --camara` |
 | Comparar YOLO n/s/m | `python -m studymate.vision.pruebas.prueba_zona --camara --comparar` |
 
-### Antes: móvil tumbado en la mesa (modo `"recuadro"`, ya no se usa por defecto)
+### Lo que probamos antes
 
-Reconocer el móvil en la mano falla porque la mano tapa la mitad y lo que queda se parece
-a un típex. Sobre la mesa se ve entero, así que:
-
-1. En el cuestionario se pregunta si vas a dejar el móvil a la vista (si lo tienes
-   guardado, solo se vigila la mano, como antes).
-2. **Preparación (sin cuenta atrás, el tiempo no cuenta):** la cámara enseña el sitio de estudio; deja
-   el móvil en la mesa donde se vea (por ejemplo, a la izquierda) y arrastra con el ratón
-   un recuadro sobre él. La sesión empieza cuando pulsas «Empezar la sesión» o Enter
-   (si no has marcado el móvil, se vigila solo la mano). Tumbado en la mesa YOLO casi
-   nunca reconoce el móvil, por eso el sitio lo marca el estudiante.
-3. Cada segundo se mira solo ese sitio: se compara con la imagen del principio (parecido)
-   y se mide qué parte de la zona ha cambiado (sirve aunque el recuadro sea más grande
-   que el móvil). Conviene rodear el móvil ajustado.
-   - **En su sitio:** lo que parezca un móvil en la mano se ignora (típex, boli...).
-   - **Fuera de su sitio** y en la mano: USANDO_MOVIL.
-   - **Fuera de su sitio** y no se ve: a los 4 s suena un aviso y pregunta "¿Has cogido el móvil?".
-     Si respondes que sigues estudiando (lo has guardado), deja de vigilar el sitio.
-
-```powershell
-python -m studymate.vision.pruebas.prueba_camara --modelo yolo_s --movil-a-la-vista
-```
-
-Los valores están en `config.py`, apartado "Móvil aparcado".
-
-### Verificador CLIP (en pruebas, rama `mejora/clip`)
-
-YOLO a veces confunde con un móvil un boli, el típex o la cartera. Las reglas de tamaño y
-pinza quitan casi todos esos errores, pero también parte de los aciertos. CLIP (ViT-B/32)
-revisa cada candidato de YOLO comparándolo con frases ("a hand holding a smartphone",
-"a hand holding a pen"...). No hay que entrenar nada, y solo se ejecuta cuando YOLO ve algo
-junto a la mano, así que no baja los fps. La primera vez se descargan ~155 MB de Hugging Face.
-
-Se elige con `MODO_VERIFICACION` en `config.py`: `"reglas"` (por defecto, no carga CLIP),
-`"reglas+clip"` o `"clip"`.
-
-```powershell
-# 1) Comprobar CLIP por separado (tokenizador, tiempo y prueba en directo con objetos)
-python -m studymate.vision.pruebas.prueba_clip --camara
-
-# 2) Comparar las tres variantes en los mismos fotogramas (al salir imprime la tabla)
-python -m studymate.vision.pruebas.prueba_detectores --modelo yolo_s --clip
-```
-
-Haz la prueba 2 una vez usando el móvil y otra con boli, típex o cartera. Con el móvil
-interesa el porcentaje más alto; con lo demás, el más bajo.
+Antes de la zona probamos otras ideas que descartamos y ya no están en el código: reglas de
+tamaño y pinza solas (siguen como apoyo, en `observacion.py`), un verificador con CLIP, un
+recuadro marcado sobre el móvil tumbado (comparando la imagen) y una tarjeta con código
+ArUco. Lo que medimos en cada una está en el portfolio (apartado 4.5, «Evolución de la
+detección del móvil»).
 
 ## Fase 2: cuestionario y plan con el LLM
 
@@ -333,7 +293,7 @@ en pausas, de dónde sale la nota y una **autocrítica** en primera persona.
 Al acabar el estudio de cada bloque sale una pantalla de paso («¡Se acabó el tiempo de
 estudio!») y el test empieza cuando pulsas «Empezar el test» o Enter.
 
-- Reglas: `studymate/gamificacion/zoo.py` (la nota y la autocrítica, en `pecera.py`).
+- Reglas: `studymate/gamificacion/zoo.py` (la nota y la autocrítica, en `calificacion.py`).
 - Dibujo: `studymate/gamificacion/escena_zoo.py` (Python puro; se pinta con QPainter y se
   puede pasar a SVG).
 - Se guarda en `studymate/data/zoo.json`. Si ya había una pecera, la primera vez pasa a ser
@@ -347,48 +307,53 @@ python -m studymate.gamificacion.pruebas.prueba_zoo --svg recintos_svg
 ## Estructura
 
 ```
+herramientas/
+└── exportar_yolo.py     # cómo se exportó YOLO a ONNX (hace falta PyTorch; no se usa al ejecutar)
 studymate/
 ├── main.py              # arranca la interfaz
 ├── usuarios.py          # registro e inicio de sesión (contraseña con PBKDF2), datos por usuario
-├── vision/
-│   ├── config.py        # umbrales y constantes
-│   ├── camara.py        # captura con OpenCV
-│   ├── modelos.py       # descarga de los modelos de MediaPipe
-│   ├── detectores.py    # cara, manos y móvil con MediaPipe
-│   ├── observacion.py   # qué se ve en un fotograma y qué estado sugiere
+├── vision/              # la cámara (prioridad 1)
+│   ├── config.py        # umbrales y constantes (margen de 1,5 s, modelos, zona del móvil…)
+│   ├── camara.py        # captura de la webcam con OpenCV
+│   ├── modelos.py       # rutas de los modelos de MediaPipe y YOLO (y descarga la primera vez)
+│   ├── detectores.py    # cara y manos con MediaPipe; móvil con YOLO en un hilo aparte
+│   ├── observacion.py   # qué se ve en un fotograma y qué estado sugiere (reglas de la mano)
+│   ├── zona_movil.py    # la zona del móvil: está, posible uso, lo ha cogido, desaparecido
 │   ├── estados.py       # máquina de estados con el margen de 1,5 s
-│   ├── temporizador.py  # cuenta solo en ESTUDIANDO
-│   ├── motor.py         # hilo de detección que une todo lo anterior
-│   ├── aparcado.py      # vigilar el sitio del móvil (idea de la profesora)
+│   ├── temporizador.py  # cuenta solo en ESTUDIANDO y espera la respuesta a «¿Sigues estudiando?»
 │   ├── preparacion.py   # la preparación antes de la sesión (marcar el móvil)
-│   ├── clip.py          # verificador CLIP (en pruebas, desactivado)
-│   └── pruebas/         # scripts de prueba de cada parte
-├── llm/
+│   ├── motor.py         # hilo de detección que une todo lo anterior
+│   └── pruebas/         # scripts de prueba de cada parte (con y sin cámara)
+├── llm/                 # el asistente (Groq)
 │   ├── cliente_groq.py  # llamadas a Groq con respuesta JSON por esquema
-│   ├── preguntas.py     # preguntas tipo test (las que elija el estudiante, RF7)
-│   ├── cuestionario.py  # cuestionario inicial y perfil de la sesión (RF5, RF11)
-│   ├── plan.py          # plan de bloques, validación y plan básico (RF6, RNF5, RNF8)
+│   ├── apuntes.py       # leer los PDF/Word y elegir qué parte se manda al asistente
+│   ├── cuestionario.py  # cuestionario de cada sesión y perfil (RF6)
+│   ├── plan.py          # plan de bloques, validación, plan básico, pedir otro y editar (RF7-RF9)
+│   ├── preguntas.py     # preguntas tipo test con la correcta repartida entre A, B y C (RF16)
 │   └── pruebas/         # pruebas con y sin conexión
-├── gamificacion/
-│   ├── zoo.py           # un recinto por asignatura con su animal (10 a elegir)
-│   ├── escena_zoo.py    # dibujo de los recintos y los animales
-│   ├── pecera.py        # nota de la sesión y autocrítica (y la pecera original)
-│   └── pruebas/
 ├── sesion/
 │   ├── controlador.py   # bloques y fases (estudio, test, descanso), pausas, resumen
-│   ├── historial.py     # data/historial.json y estadísticas
+│   ├── historial.py     # historial de sesiones y estadísticas
 │   └── pruebas/
-├── ui/
-│   ├── app.py           # QApplication y estilo
+├── gamificacion/
+│   ├── calificacion.py  # nota de la sesión (% del estudio previsto) y autocrítica
+│   ├── zoo.py           # un recinto por asignatura con su animal (10 a elegir) (RF17)
+│   ├── escena_zoo.py    # qué se dibuja en los recintos (Python puro, también a SVG)
+│   └── pruebas/
+├── ui/                  # interfaz PySide6
+│   ├── app.py           # QApplication, estilo y textos de Qt en español
 │   ├── ventana.py       # une las pantallas y lleva la sesión
 │   ├── estilo.py        # colores y hoja de estilo
+│   ├── comun.py         # piezas comunes: tarjetas, selectores de minutos, interruptor, Sí/No
 │   ├── companero.py     # la cara del logo con expresiones
 │   ├── camara_widget.py # imagen de la cámara y marcar el móvil con el ratón
+│   ├── mini_ventana.py  # ventana pequeña flotante al minimizar
+│   ├── visibilidad.py   # saber si la ventana está tapada por otra (Windows)
 │   ├── zoo_widget.py    # un recinto del zoo animado y el icono de cada animal
+│   ├── pintar.py        # pinta con QPainter las figuras de escena_zoo.py
 │   ├── dialogo_asignatura.py  # añadir una asignatura y elegir su animal
-│   ├── pintar.py        # pinta con QPainter las figuras de las escenas
-│   └── pantallas/       # acceso, bienvenida (crear el zoo), zoo, elegir asignatura,
-│                        # cuestionario, plan, preparación, sesión, test, descanso,
-│                        # resumen e historial
-└── data/                # perfil e historial (JSON, no se suben)
+│   ├── selector_apuntes.py    # subir y marcar los apuntes de cada asignatura
+│   └── pantallas/       # acceso, bienvenida (crear el zoo), zoo, elegir, cuestionario,
+│                        # plan, preparación, sesión, test, descanso, resumen e historial
+└── data/                # usuarios, zoo e historial (JSON, no se suben)
 ```

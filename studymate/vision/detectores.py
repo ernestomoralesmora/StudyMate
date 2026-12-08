@@ -17,8 +17,8 @@ from mediapipe.tasks.python import vision as mpv
 
 from . import config
 from .modelos import ruta_modelo
-from .aparcado import VigilanteMovil
 from .observacion import Dispositivo, Observacion, Recuadro, SitioMovil, marcar_cercania
+from .zona_movil import VigilanteZona
 
 
 def _opciones_base(nombre: str) -> BaseOptions:
@@ -170,16 +170,10 @@ class DetectorDispositivos(threading.Thread):
     def __init__(
         self,
         modelo: str = config.MODELO_OBJETOS,
-        usar_clip: bool = False,
         movil_a_la_vista: bool = False,
     ):
         super().__init__(daemon=True, name="deteccion-movil")
         self.modelo = modelo
-        # CLIP solo se carga si hace falta (tarda unos segundos y ocupa memoria).
-        self._clip = None
-        if usar_clip:
-            from .clip import VerificadorClip
-            self._clip = VerificadorClip()
         self._motor = (
             _MovilYolo(modelo)
             if modelo.startswith("yolo")
@@ -192,23 +186,19 @@ class DetectorDispositivos(threading.Thread):
         self._siguiente_zona = 0
         self._ultimo: tuple[float, list[Dispositivo]] = (-1e9, [])
         self.recorte_actual: tuple[int, int, int, int] | None = None
-        # Vigila el sitio donde se dejó el móvil (usa el mismo detector).
+        # Vigila la zona donde se dejó el móvil (zona_movil.py).
         self._motor_zona = None
-        if config.MODO_SITIO_MOVIL == "zona":
-            from .zona_movil import VigilanteZona
-            motor_zona = self._motor
-            if movil_a_la_vista:
-                motor_zona = self._motor_zona = motor_para_zona(modelo, self._motor)
-            self.vigilante = VigilanteZona(motor_zona.detectar, activo=movil_a_la_vista)
-        else:
-            self.vigilante = VigilanteMovil(self._motor.detectar, activo=movil_a_la_vista)
+        motor_zona = self._motor
+        if movil_a_la_vista:
+            motor_zona = self._motor_zona = motor_para_zona(modelo, self._motor)
+        self.vigilante = VigilanteZona(motor_zona.detectar, activo=movil_a_la_vista)
         self._ultima_comprobacion = -1e9
 
     def enviar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
         """Deja el fotograma más reciente para analizarlo en segundo plano.
 
         Aunque no haya zonas (manos o cara), el fotograma sirve para vigilar
-        el móvil aparcado.
+        la zona del móvil.
         """
         if not zonas and not self.vigilante.activo:
             return
@@ -225,7 +215,7 @@ class DetectorDispositivos(threading.Thread):
                 return []
 
             return [
-                Dispositivo(d.clase, d.puntuacion, d.recuadro, prob_clip=d.prob_clip)
+                Dispositivo(d.clase, d.puntuacion, d.recuadro)
                 for d in dispositivos
             ]
 
@@ -249,30 +239,16 @@ class DetectorDispositivos(threading.Thread):
     def _procesar(self, frame_rgb, zonas: list[Recuadro], manos: list[Recuadro] | None = None) -> None:
         encontrados = self._buscar_en_zonas(frame_rgb, zonas) if zonas else []
 
-        # Móvil aparcado: al empezar se sigue en la mano hasta que se deja en la
-        # mesa (y, por si acaso, se busca en toda la imagen); después se
-        # comprueba su sitio cada PERIODO_APARCADO_S.
+        # Zona del móvil: mientras no se sabe dónde está, se busca en toda la
+        # imagen (es caro: no en cada pasada); después se mira cada PERIODO_ZONA_S.
         vigilante = self.vigilante
         ahora = time.monotonic()
-        if config.MODO_SITIO_MOVIL == "zona":
-            if vigilante.estado == SitioMovil.BUSCANDO:
-                if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_APARCADO_S:
-                    vigilante.buscar(frame_rgb)
-                    self._ultima_comprobacion = ahora
-            elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_ZONA_S:
-                vigilante.comprobar(frame_rgb, ahora)
-                self._ultima_comprobacion = ahora
-        elif vigilante.estado.value == "buscando" and config.LOCALIZAR_APARCADO == "automatico":
-            vigilante.seguir_en_mano(
-                frame_rgb, [(d.puntuacion, d.recuadro) for d in encontrados], manos or []
-            )
-            # Buscar en toda la imagen es caro (6 cuadros): no en cada pasada,
-            # para que el seguimiento en la mano vaya fluido.
-            if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_APARCADO_S:
+        if vigilante.estado == SitioMovil.BUSCANDO:
+            if ahora - self._ultima_comprobacion >= config.PERIODO_BUSQUEDA_ZONA_S:
                 vigilante.buscar(frame_rgb)
                 self._ultima_comprobacion = ahora
-        elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_APARCADO_S:
-            vigilante.comprobar(frame_rgb)
+        elif vigilante.vigilando and ahora - self._ultima_comprobacion >= config.PERIODO_ZONA_S:
+            vigilante.comprobar(frame_rgb, ahora)
             self._ultima_comprobacion = ahora
 
     def _buscar_en_zonas(self, frame_rgb, zonas: list[Recuadro]) -> list[Dispositivo]:
@@ -295,11 +271,6 @@ class DetectorDispositivos(threading.Thread):
             in self._motor.detectar(recorte)
         ]
 
-        # CLIP revisa cada candidato mirando el fotograma completo alrededor.
-        if self._clip is not None:
-            for d in encontrados:
-                d.prob_clip = self._clip.prob_movil(frame_rgb, d.recuadro)
-
         with self._cerrojo:
             self._ultimo = (time.monotonic(), encontrados)
         return encontrados
@@ -312,14 +283,8 @@ class Analizador:
     def __init__(
         self,
         modelo_movil: str = config.MODELO_OBJETOS,
-        modo_verificacion: str = config.MODO_VERIFICACION,
-        cargar_clip: bool | None = None,
         movil_a_la_vista: bool = False,
     ):
-        """`cargar_clip`: None = solo si el modo lo usa; True = siempre (para comparar)."""
-        self.modo_verificacion = modo_verificacion
-        if cargar_clip is None:
-            cargar_clip = "clip" in modo_verificacion
         modo = mpv.RunningMode.VIDEO
 
         self._caras = mpv.FaceDetector.create_from_options(
@@ -339,7 +304,7 @@ class Analizador:
         )
 
         self.dispositivos = DetectorDispositivos(
-            modelo_movil, usar_clip=cargar_clip, movil_a_la_vista=movil_a_la_vista
+            modelo_movil, movil_a_la_vista=movil_a_la_vista
         )
         self.dispositivos.start()
         self._ultimo_ts = -1
@@ -381,7 +346,7 @@ class Analizador:
         obs.sitio_movil = vigilante.estado
 
         obs.dispositivos = self.dispositivos.resultado(time.monotonic())
-        marcar_cercania(obs, modo=self.modo_verificacion)
+        marcar_cercania(obs)
         return obs
 
     def cerrar(self) -> None:

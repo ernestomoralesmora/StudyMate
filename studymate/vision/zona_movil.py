@@ -1,6 +1,6 @@
 """Zona del móvil: se fija dónde deja el estudiante el móvil y se vigila.
 
-Receta de Laura Villa (30/11), en tres pasos:
+Receta de Ramón Hervás y Laura Villa (30/11), en tres pasos:
 
 1. ZONA FIJA del escritorio, con o sin soporte. Se comprueba si el móvil está
    dentro. Si desaparece, NO se avisa: es solo un «posible uso».
@@ -20,7 +20,7 @@ Estados de la zona (SitioMovil):
 
 ¿Está el móvil en la zona? Vale cualquiera de estas dos pruebas:
 - YOLO lo ve dentro (sobre todo de pie en un soporte, de cara a la cámara), o
-- la zona se ve igual que cuando estaba (comparación en color, aparcado.cambio),
+- la zona se ve igual que cuando estaba (comparación en color, ver cambio()),
   que sirve también para el móvil tumbado, que YOLO casi no reconoce.
 
 Dónde está la zona: se busca el móvil en toda la imagen al empezar (visto dos
@@ -32,11 +32,76 @@ Prueba: python -m studymate.vision.pruebas.prueba_zona [--camara [--comparar]]
 import time
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 from . import config
-from .aparcado import _recorte_cuadrado, cambio, color_zona, cuadros_imagen_completa, iou
-from .observacion import Recuadro, SitioMovil, ampliar, se_tocan
+from .observacion import Recuadro, SitioMovil, ampliar, area, se_tocan
+
+
+# --- Utilidades de imagen ------------------------------------------------------
+
+
+def cuadros_imagen_completa(ancho: int, alto: int, lado: int | None = None) -> list[tuple[int, int, int, int]]:
+    """Cuadrados que cubren toda la imagen, solapados (YOLO trabaja con entradas cuadradas).
+
+    Con lado=320 y 640x480 salen 6 cuadros a tamaño real: así el móvil sobre la
+    mesa, que se ve pequeño y en un borde, no se encoge al pasarlo a YOLO.
+    """
+    lado = min(lado or config.LADO_BUSQUEDA_ZONA, ancho, alto)
+
+    def posiciones(total: int) -> list[int]:
+        if total <= lado:
+            return [0]
+        n = -(-(total - lado) // (lado // 2)) + 1  # paso de medio cuadro
+        return sorted({round(i * (total - lado) / (n - 1)) for i in range(n)})
+
+    return [(x, y, x + lado, y + lado) for y in posiciones(alto) for x in posiciones(ancho)]
+
+
+def iou(a: Recuadro, b: Recuadro) -> float:
+    x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+    x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = area((x1, y1, x2, y2))
+    union = area(a) + area(b) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def color_zona(frame_rgb: np.ndarray, recuadro: Recuadro) -> np.ndarray:
+    """La zona del recuadro en color Lab, suavizada (para comparar sin contar el ruido)."""
+    x1, y1, x2, y2 = (int(round(v)) for v in recuadro)
+    zona = frame_rgb[y1:y2, x1:x2]
+    if zona.size == 0:
+        return np.zeros((0, 0, 3), np.float32)
+    return cv2.GaussianBlur(cv2.cvtColor(np.ascontiguousarray(zona), cv2.COLOR_RGB2LAB), (7, 7), 0).astype(np.float32)
+
+
+def cambio(frame_rgb: np.ndarray, referencia: np.ndarray, recuadro: Recuadro) -> float:
+    """Fracción (0-1) de la zona marcada que ha cambiado respecto a la referencia.
+
+    El parecido (similitud) se queda alto si el recuadro es grande o si el móvil
+    y la mesa son oscuros (26/11: 0,83 con el móvil ya en la mano). Esto mira
+    píxel a píxel y en COLOR: un móvil negro sobre una mesa oscura apenas cambia
+    el gris, pero sí el tono. Se descuenta el cambio de brillo general (la webcam
+    se ajusta sola) y se suaviza para no contar el ruido.
+    """
+    actual = color_zona(frame_rgb, recuadro)
+    if actual.shape != referencia.shape or actual.size == 0:
+        return 1.0
+    d = actual - referencia
+    d[:, :, 0] -= np.median(d[:, :, 0])  # brillo general
+    distancia = np.sqrt((d ** 2).sum(axis=2))
+    return float((distancia > config.DIFERENCIA_PIXEL).mean())
+
+
+def _recorte_cuadrado(recuadro: Recuadro, ancho: int, alto: int, margen: float) -> tuple[int, int, int, int]:
+    x1, y1, x2, y2 = recuadro
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    lado = int(min(max(max(x2 - x1, y2 - y1) * (1 + 2 * margen), config.LADO_MIN_RECORTE), ancho, alto))
+    rx = int(min(max(cx - lado / 2, 0), ancho - lado))
+    ry = int(min(max(cy - lado / 2, 0), alto - lado))
+    return rx, ry, rx + lado, ry + lado
+
 
 AUSENTES = (SitioMovil.POSIBLE_USO, SitioMovil.FUERA, SitioMovil.DESAPARECIDO)
 
@@ -138,7 +203,7 @@ class VigilanteZona:
         self.ultimo_cambio = (cambio(frame_rgb, self.referencia, self.recuadro)
                               if self.referencia is not None else 1.0)
         visto = p >= config.UMBRAL_ZONA
-        parecido = self.ultimo_cambio <= config.CAMBIO_MAXIMO_APARCADO
+        parecido = self.ultimo_cambio <= config.CAMBIO_MAXIMO_ZONA
         if visto and p >= config.UMBRAL_ZONA_REFERENCIA:
             self.referencia = color_zona(frame_rgb, self.recuadro)  # la luz cambia: se renueva
         self.registrar(visto or parecido, ahora)

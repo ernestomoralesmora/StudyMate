@@ -30,12 +30,11 @@ class Dispositivo:
     recuadro: Recuadro
     cerca_de_mano: bool = False
     # Motivo por el que una detección junto a la mano no cuenta como móvil
-    # ("" si cuenta): "pequeño" o "pinza" (reglas) o "clip".
+    # ("" si cuenta): "pequeño" o "pinza".
     descartado: str = ""
     # Para comparar las variantes en prueba_detectores:
     toca_mano: bool = False       # toca el recuadro ampliado de una mano
     descarte_reglas: str = ""     # lo que dirían las reglas aunque no se usen
-    prob_clip: float | None = None  # probabilidad de móvil según CLIP (None si no se usa)
 
 
 @dataclass
@@ -49,7 +48,7 @@ class Observacion:
     pinza_manos: list[float] = field(default_factory=list)
     apertura_manos: list[float] = field(default_factory=list)
     dispositivos: list[Dispositivo] = field(default_factory=list)
-    # Dónde está el móvil que se dejó a la vista al empezar (ver aparcado.py).
+    # Dónde está el móvil que se dejó a la vista al empezar (ver zona_movil.py).
     sitio_movil: SitioMovil = SitioMovil.SIN_USAR
 
     @property
@@ -108,26 +107,18 @@ def descartar_junto_a_mano(movil: Recuadro, obs: Observacion) -> str:
 def marcar_cercania(
     obs: Observacion,
     margen: float = config.MARGEN_MANO,
-    modo: str = config.MODO_VERIFICACION,
+    usar_reglas: bool = True,
 ) -> None:
     """Marca los dispositivos que están en la mano.
 
-    Tiene que tocar el recuadro ampliado de alguna mano y pasar la verificación
-    del `modo` (ver MODO_VERIFICACION en config.py). Si el modo usa CLIP pero
-    CLIP no ha dado resultado, no se descarta por CLIP.
+    Tiene que tocar el recuadro ampliado de alguna mano y pasar las reglas de
+    tamaño y pinza (con usar_reglas=False, solo se mira que toque la mano).
     """
     manos = [ampliar(mano, margen) for mano in obs.manos]
-    usa_reglas = modo in ("reglas", "reglas+clip")
-    usa_clip = modo in ("clip", "reglas+clip")
     for d in obs.dispositivos:
         d.toca_mano = any(se_tocan(mano, d.recuadro) for mano in manos)
         d.descarte_reglas = descartar_junto_a_mano(d.recuadro, obs) if d.toca_mano else ""
-        d.descartado = ""
-        if d.toca_mano:
-            if usa_reglas and d.descarte_reglas:
-                d.descartado = d.descarte_reglas
-            elif usa_clip and d.prob_clip is not None and d.prob_clip < config.UMBRAL_CLIP:
-                d.descartado = "clip"
+        d.descartado = d.descarte_reglas if (d.toca_mano and usar_reglas) else ""
         d.cerca_de_mano = d.toca_mano and not d.descartado
 
 
@@ -136,7 +127,7 @@ def clasificar(
     clases_permitidas: frozenset[str] = frozenset(),
 ) -> Estado:
     """Devuelve el estado que sugiere este fotograma."""
-    # Móvil aparcado y en su sitio: lo que parezca un móvil en la mano es otra
+    # Móvil en su zona: lo que parezca un móvil en la mano es otra
     # cosa (típex, boli, cartera...). Solo cuenta si hay alguien delante.
     if obs.sitio_movil == SitioMovil.EN_SU_SITIO:
         return Estado.ESTUDIANDO if obs.hay_cara else (Estado.DUDOSO if obs.manos else Estado.AUSENTE)

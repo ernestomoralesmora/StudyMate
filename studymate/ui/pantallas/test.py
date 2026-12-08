@@ -1,4 +1,4 @@
-"""Test al final de un bloque o directo (RF7), del número de preguntas elegido. Se responde con el ratón o
+"""Test al final de un bloque o directo (RF16), del número de preguntas elegido. Se responde con el ratón o
 con las teclas A, B y C; Enter pasa a la siguiente."""
 
 from PySide6.QtCore import Qt

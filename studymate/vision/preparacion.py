@@ -1,4 +1,4 @@
-"""Preparación antes de empezar la sesión (idea de la profesora).
+"""Preparación antes de empezar la sesión (idea de Ramón Hervás y Laura Villa).
 
 La cámara enseña el sitio de estudio y el estudiante marca con el ratón dónde
 deja el móvil. Por defecto no hay cuenta atrás (PREPARACION_S = None): la sesión

@@ -1,4 +1,4 @@
-"""Pinta con QPainter las figuras de gamificacion/escena.py y escena_zoo.py."""
+"""Pinta con QPainter las figuras de gamificacion/escena_zoo.py."""
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF

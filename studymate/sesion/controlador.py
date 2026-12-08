@@ -21,7 +21,7 @@ from enum import Enum
 # vez: la detección puede pasar un momento por «Dudoso» o «Estudiando» y volver.
 MISMA_PAUSA_S = 10.0
 
-from studymate.gamificacion.pecera import ResumenSesion
+from studymate.gamificacion.calificacion import ResumenSesion
 from studymate.llm.plan import Bloque, Plan
 from studymate.vision.estados import Estado
 
@@ -207,7 +207,7 @@ class ControladorSesion:
         return max(0.0, transcurrido - self.estudiado_s)
 
     def resumen(self) -> ResumenSesion:
-        """Lo que necesita la pecera para calificar la sesión (en segundos "reales"
+        """Lo que hace falta para calificar la sesión (en segundos "reales"
         del plan: en modo prueba se escala para que la nota sea comparable)."""
         escala = 60.0 / self.segundos_por_minuto
         return ResumenSesion(

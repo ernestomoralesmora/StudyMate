@@ -1,4 +1,4 @@
-"""Prueba de la zona del móvil (vision/zona_movil.py, receta de Laura).
+"""Prueba de la zona del móvil (vision/zona_movil.py, receta de Ramón Hervás y Laura Villa).
 
     python -m studymate.vision.pruebas.prueba_zona                       # pruebas sin cámara
     python -m studymate.vision.pruebas.prueba_zona --camara              # en directo con YOLO
@@ -127,7 +127,7 @@ def en_directo(nombre_modelo: str, comparar: bool) -> None:
     import csv
     from datetime import datetime
     from pathlib import Path
-    from ..aparcado import _recorte_cuadrado
+    from ..zona_movil import _recorte_cuadrado
     from ..camara import Camara
     from ..detectores import _MovilYolo
     disponibles = modelos_yolo_descargados()
@@ -173,7 +173,7 @@ def en_directo(nombre_modelo: str, comparar: bool) -> None:
             ahora = time.monotonic()
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             arrastre["frame"] = rgb
-            if v.estado == SitioMovil.BUSCANDO and ahora - ultima >= config.PERIODO_BUSQUEDA_APARCADO_S:
+            if v.estado == SitioMovil.BUSCANDO and ahora - ultima >= config.PERIODO_BUSQUEDA_ZONA_S:
                 v.buscar(rgb)
                 ultima = ahora
             elif v.vigilando and ahora - ultima >= config.PERIODO_ZONA_S:

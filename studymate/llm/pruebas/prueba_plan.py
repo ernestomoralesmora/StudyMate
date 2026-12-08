@@ -113,7 +113,7 @@ def main() -> None:
         raise ErrorConexionLLM("sin red")
     plan = generar_plan(p, sin_red)
     comprobar(plan.origen == "basico" and "sin red" in plan.avisos[0],
-              "se usa el plan básico y el aviso explica el motivo (RNF8)")
+              "se usa el plan básico y el aviso explica el motivo")
 
     print("\nPlan básico en varios casos (con y sin test)")
     for t, c, k in [(60, 20, 2), (25, 25, 1), (120, 45, 4), (10, 5, 3), (480, 120, 5),

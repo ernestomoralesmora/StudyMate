@@ -232,13 +232,13 @@ class MotorDeteccion(threading.Thread):
 
     @property
     def vigilante(self):
-        """El VigilanteMovil (ver aparcado.py), o None si aún no ha arrancado."""
+        """El VigilanteZona (ver zona_movil.py), o None si aún no ha arrancado."""
         analizador = getattr(self, "_analizador", None)
         return analizador.dispositivos.vigilante if analizador else None
 
     @property
-    def recuadro_aparcado(self):
-        """Dónde se dejó el móvil (para dibujarlo), o None."""
+    def recuadro_zona(self):
+        """La zona del móvil (para dibujarla), o None."""
         return self.vigilante.recuadro if self.vigilante else None
 
     def detener(self) -> None:

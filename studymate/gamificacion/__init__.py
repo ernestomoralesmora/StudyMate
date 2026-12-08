@@ -1,5 +1,6 @@
-"""Gamificación de StudyMate: la pecera del panel principal (RF14).
+"""Gamificación de StudyMate: el zoo del panel principal (RF17).
 
-La pecera NO cambia mientras se estudia. Al terminar cada sesión se califica
-(muy buena, regular o mala) y la pecera mejora, se mantiene o empeora.
+- calificacion.py: la nota de cada sesión (% del estudio previsto que se ha estudiado).
+- zoo.py: un recinto por asignatura; sus animales cambian con la nota de los tests.
+- escena_zoo.py: qué se dibuja en cada recinto (la interfaz solo lo pinta).
 """

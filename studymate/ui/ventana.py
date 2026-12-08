@@ -20,9 +20,9 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
 from studymate import usuarios as us
-from studymate.gamificacion import pecera as pc
+from studymate.gamificacion import calificacion as pc
 from studymate.gamificacion import zoo as z
-from studymate.llm.apuntes import limite_test, para_plan, para_test, seleccionar, unir
+from studymate.llm.apuntes import limite_test, para_plan, para_test, seleccionar
 from studymate.llm.cliente_groq import consultar_groq
 from studymate.llm.cuestionario import PerfilSesion
 from studymate.llm.plan import Plan, _mismo_plan, generar_plan, plan_basico, preguntas_por_test
@@ -117,9 +117,6 @@ class VentanaPrincipal(QMainWindow):
         pagina = self.paginas[nombre]
         self.pila.setCurrentWidget(pagina)
         pagina.al_mostrar()
-
-    def ir_cuestionario(self) -> None:
-        self.ir("elegir")
 
     # --- Usuario ------------------------------------------------------------------------
     def sesion_iniciada(self, usuario: us.Usuario) -> None:

@@ -4,10 +4,10 @@ Uso (desde la raíz del repositorio):
     python -m studymate.vision.pruebas.prueba_camara [--camara N] [--permitir-movil] [--modelo M]
                                                      [--movil-a-la-vista]
 
-Antes de empezar hay 30 s de preparación (el tiempo no cuenta). Con
+Antes de empezar hay una preparación (el tiempo no cuenta). Con
 --movil-a-la-vista, deja el móvil en la mesa donde la cámara lo vea y arrastra
-con el ratón un recuadro sobre él. Enter empieza la sesión antes; si no, empieza
-sola a los 30 s. Si el móvil desaparece de su sitio, suena un aviso y pregunta.
+con el ratón un recuadro sobre él (o espera a que lo encuentre solo). Enter empieza
+la sesión. Si el móvil sale de su zona, suena un aviso y pregunta.
 
 Teclas:  Q / Esc = salir   S = sí estaba estudiando   N = no estaba estudiando
          Enter / Espacio = empezar la sesión (durante la preparación)
@@ -48,17 +48,17 @@ def main() -> None:
                    help="detector del móvil (para comparar)")
     p.add_argument("--movil-a-la-vista", action="store_true",
                    help="vigilar el sitio donde se deja el móvil al empezar")
-    p.add_argument("--registrar-aparcado", metavar="ARCHIVO.csv",
+    p.add_argument("--registrar-zona", metavar="ARCHIVO.csv",
                    help="guarda cada segundo los números de la vigilancia del móvil (nunca imágenes)")
     args = p.parse_args()
     registro, ultimo_registro = None, 0.0
-    if args.registrar_aparcado:
+    if args.registrar_zona:
         import csv
-        archivo_registro = open(args.registrar_aparcado, "w", newline="", encoding="utf-8")
+        archivo_registro = open(args.registrar_zona, "w", newline="", encoding="utf-8")
         registro = csv.writer(archivo_registro)
         registro.writerow(["t", "estado", "sitio_movil", "candidato", "caras", "manos",
-                           "movil_detectado", "visto_en_mano", "mejor_busqueda",
-                           "yolo_sitio", "parecido", "recuadro_sitio", "cambio"])
+                           "movil_detectado", "yolo_zona", "recuadro_zona", "cambio",
+                           "fuera_s", "mano_al_salir"])
 
     permitidas = frozenset({"cell phone"}) if args.permitir_movil else frozenset()
     motor = MotorDeteccion(clases_permitidas=permitidas, indice_camara=args.camara,
@@ -106,39 +106,30 @@ def main() -> None:
                 sitio = inst.sitio_movil
                 if sitio != SitioMovil.SIN_USAR:
                     v = motor.vigilante
-                    buscando = ("Movil: sin marcar" if config.LOCALIZAR_APARCADO == "a_mano"
-                                else "Movil: ensenalo a la camara y dejalo en la mesa")
-                    if v is not None and v.visto_en_mano:
-                        buscando = "Movil: visto! Dejalo en la mesa y aparta la mano"
-                        x1, y1, x2, y2 = (int(c) for c in v.ultimo_en_mano)
-                        cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 220, 120), 2)
-                    elif v is not None and v.mejor_busqueda:
-                        p_mejor, r_mejor = v.mejor_busqueda
-                        buscando = (f"Movil: buscando... mejor {p_mejor:.2f} "
-                                    f"(minimo {config.UMBRAL_APARCADO:.2f})")
-                        if sitio == SitioMovil.BUSCANDO:
-                            x1, y1, x2, y2 = (int(c) for c in r_mejor)
-                            cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 220, 120), 1)
                     avisos = {
-                        SitioMovil.BUSCANDO: buscando,
+                        SitioMovil.BUSCANDO: (f"Movil: buscando... (YOLO {v.ultima_yolo:.2f}, minimo "
+                                              f"{config.UMBRAL_ZONA_BUSCAR:.2f}); o rodealo con el raton"
+                                              if v is not None else "Movil: buscando..."),
                         SitioMovil.NO_ENCONTRADO: "Movil: sin marcar, se vigila solo la mano",
-                        SitioMovil.EN_SU_SITIO: "Movil: en su sitio",
-                        SitioMovil.FUERA: "Movil: NO esta en su sitio",
+                        SitioMovil.EN_SU_SITIO: "Movil: en su zona",
+                        SitioMovil.POSIBLE_USO: "Movil: fuera de su zona (posible uso)",
+                        SitioMovil.FUERA: "Movil: lo has cogido",
+                        SitioMovil.DESAPARECIDO: "Movil: no esta y no se vio la mano",
                     }
-                    if v is not None and sitio in (SitioMovil.EN_SU_SITIO, SitioMovil.FUERA):
-                        avisos[sitio] += (f"  (parecido {v.ultima_similitud:.2f}, "
-                                          f"cambio {100 * v.ultimo_cambio:.0f} %)")
-                    texto(frame, avisos[sitio], 5, (255, 220, 120), 0.5)
-                recuadro = motor.recuadro_aparcado
-                if recuadro is not None and sitio in (SitioMovil.EN_SU_SITIO, SitioMovil.FUERA):
+                    aviso = avisos.get(sitio, f"Movil: {sitio.value}")
+                    if v is not None and v.recuadro is not None:
+                        aviso += f"  (YOLO {v.ultima_yolo:.2f}, cambio {100 * v.ultimo_cambio:.0f} %)"
+                    texto(frame, aviso, 5, (255, 220, 120), 0.5)
+                recuadro = motor.recuadro_zona
+                if recuadro is not None and sitio not in (SitioMovil.SIN_USAR, SitioMovil.BUSCANDO):
                     x1, y1, x2, y2 = (int(v) for v in recuadro)
                     color_sitio = (60, 180, 60) if sitio == SitioMovil.EN_SU_SITIO else (0, 140, 255)
                     cv2.rectangle(frame, (x1, y1), (x2, y2), color_sitio, 2)
-                    cv2.putText(frame, "sitio del movil", (x1, max(15, y1 - 6)),
+                    cv2.putText(frame, "zona del movil", (x1, max(15, y1 - 6)),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, color_sitio, 1)
                 if inst.estado == Estado.DUDOSO and inst.esperando_confirmacion:
                     pregunta = ("Has cogido el movil? S = no, sigo estudiando / N = si"
-                                if sitio == SitioMovil.FUERA else "Sigues estudiando? S = si / N = no")
+                                if sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO) else "Sigues estudiando? S = si / N = no")
                     texto(frame, f"{pregunta}  (pendiente {int(inst.pendiente_s)} s)", 4, (0, 230, 255))
                 if arrastre["inicio"] and arrastre["actual"]:
                     cv2.rectangle(frame, arrastre["inicio"], arrastre["actual"], (255, 255, 255), 1)
@@ -152,7 +143,7 @@ def main() -> None:
                         motor.empezar_sesion()
                 elif inst.estado != estado_anterior:
                     # Alarma: el móvil no está en su sitio y se pregunta.
-                    if inst.estado == Estado.DUDOSO and sitio == SitioMovil.FUERA:
+                    if inst.estado == Estado.DUDOSO and sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO):
                         avisar()
                     estado_anterior = inst.estado
                 cv2.imshow(VENTANA, frame)
@@ -167,11 +158,11 @@ def main() -> None:
                         f"{ahora:.1f}", inst.estado.value, inst.sitio_movil.value, inst.candidato.value,
                         len(o.caras), len(o.manos),
                         max((f"{d.puntuacion:.2f}" for d in o.dispositivos), default=""),
-                        int(bool(v and v.visto_en_mano)),
-                        f"{v.mejor_busqueda[0]:.2f}" if v and v.mejor_busqueda else "",
-                        f"{v.ultima_yolo:.2f}" if v else "", f"{v.ultima_similitud:.2f}" if v else "",
+                        f"{v.ultima_yolo:.2f}" if v else "",
                         "" if not (v and v.recuadro) else " ".join(f"{c:.0f}" for c in v.recuadro),
                         f"{v.ultimo_cambio:.2f}" if v else "",
+                        f"{v.segundos_fuera(ahora):.1f}" if v else "",
+                        int(bool(v and v.mano_al_salir)),
                     ])
                     archivo_registro.flush()
 

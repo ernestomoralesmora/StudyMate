@@ -98,7 +98,7 @@ class MaquinaEstados:
 
         `margen_dudoso_s` sustituye a MARGEN_DUDOSO_S para esta duda e `insistir`
         pregunta aunque se haya preguntado hace poco (se usan cuando el móvil
-        aparcado ha desaparecido de su sitio). Devuelve True si el estado ha cambiado.
+        ha desaparecido de su zona). Devuelve True si el estado ha cambiado.
         """
         candidato = self._resolver_duda(candidato, ahora, insistir)
 
@@ -124,10 +124,3 @@ class MaquinaEstados:
             self._confirmado = None  # cambio por lo que se ve: la respuesta ya no vale
             return True
         return False
-
-    @property
-    def progreso_cambio(self) -> tuple[Estado | None, float]:
-        """Estado al que se podría cambiar y segundos que lleva observándose."""
-        if self._pendiente is None:
-            return None, 0.0
-        return self._pendiente, self._visto - self._desde

@@ -1,11 +1,11 @@
-"""Resumen al terminar: nota de la sesión, autocrítica y cómo queda la pecera (RF14)."""
+"""Resumen al terminar: nota de la sesión, autocrítica y cómo queda el recinto del zoo (RF18)."""
 
 from datetime import datetime
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
-from studymate.gamificacion import pecera as pc
+from studymate.gamificacion import calificacion as pc
 from studymate.gamificacion import zoo as z
 from studymate.sesion.historial import RegistroSesion
 
@@ -62,14 +62,14 @@ class PantallaResumen(Pagina):
         self.recinto = RecintoWidget(z.Recinto("—", "pez"))
         self.recinto.setMinimumSize(420, 236)
         self.cambios = etiqueta("")
-        caja_pecera = tarjeta(self.titulo_recinto, self.recinto, self.cambios)
+        caja_recinto = tarjeta(self.titulo_recinto, self.recinto, self.cambios)
 
         contenido = QWidget()
         cuerpo = QHBoxLayout(contenido)
         cuerpo.setContentsMargins(0, 0, 8, 0)
         cuerpo.setSpacing(16)
         cuerpo.addWidget(autocritica, 1, Qt.AlignTop)   # arriba, sin estirarse
-        cuerpo.addWidget(caja_pecera, 1, Qt.AlignTop)
+        cuerpo.addWidget(caja_recinto, 1, Qt.AlignTop)
         desplazable = QScrollArea()
         desplazable.setWidgetResizable(True)
         desplazable.setWidget(contenido)

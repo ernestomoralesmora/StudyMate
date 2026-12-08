@@ -148,7 +148,7 @@ class PantallaSesion(Pagina):
         if self.ver_camara.isChecked():
             self.camara.set_frame(inst.frame)
         self.camara.set_borde(color)
-        recuadro = self.ventana.motor.recuadro_aparcado if self.ventana.motor else None
+        recuadro = self.ventana.motor.recuadro_zona if self.ventana.motor else None
         sitio = inst.sitio_movil
         if sitio == SitioMovil.EN_SU_SITIO and recuadro:
             self.camara.set_sitio(recuadro, estilo.ACENTO, "móvil en su sitio")

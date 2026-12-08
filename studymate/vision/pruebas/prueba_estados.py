@@ -72,136 +72,37 @@ def prueba_clasificacion():
     print("OK  clasificación")
 
 
-def prueba_movil_aparcado():
-    """El móvil dejado a la vista al empezar: localizarlo, vigilarlo y preguntar."""
+def prueba_movil_en_zona():
+    """Utilidades de la zona del móvil, clasificación y preguntas con el móvil fuera.
+
+    El VigilanteZona (buscar, vigilar, mano cerca, esperar) se prueba en prueba_zona.py.
+    """
+    import cv2
     import numpy as np
 
-    from ..aparcado import VigilanteMovil, cuadros_imagen_completa
+    from ..zona_movil import cambio, color_zona, cuadros_imagen_completa
 
     assert cuadros_imagen_completa(640, 480, 480) == [(0, 0, 480, 480), (160, 0, 640, 480)]
     cuadros = cuadros_imagen_completa(640, 480, 320)
     assert len(cuadros) == 6 and cuadros[-1] == (320, 160, 640, 480)
 
-    # Imagen con un "móvil" (rectángulo con dibujo) en la mesa, abajo a la derecha.
-    rng = np.random.default_rng(1)
-    frame = np.full((480, 640, 3), 90, np.uint8)
-    frame[380:460, 520:570] = rng.integers(0, 255, (80, 50, 3), dtype=np.uint8)
-    real = (520, 380, 570, 460)
-    sitio = {"ahi": True}
-
-    v = VigilanteMovil(lambda r: [], activo=False)
-    assert v.estado == SitioMovil.SIN_USAR and not v.vigilando
-
-    # YOLO simulado: "ve" el móvil si el recorte contiene entero el rectángulo con dibujo.
-    def det_busqueda(recorte):
-        ys, xs = np.nonzero((recorte != 90).any(axis=2))
-        if len(xs) == 0 or xs.min() == 0 or ys.min() == 0 \
-                or xs.max() == recorte.shape[1] - 1 or ys.max() == recorte.shape[0] - 1:
-            return []
-        return [("cell phone", 0.6, (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))]
-
-    v = VigilanteMovil(det_busqueda, activo=True)
-    assert v.estado == SitioMovil.BUSCANDO
-    for _ in range(3):
-        v.buscar(frame)
-    assert v.estado == SitioMovil.EN_SU_SITIO, v.estado
-    assert tuple(round(c) for c in v.recuadro) == real and v.plantilla.shape[0] == 104
-
-    # Comprobaciones: YOLO no lo ve, pero la imagen coincide -> sigue en su sitio.
-    v.detectar = lambda r: []
-    v.comprobar(frame)
-    assert v.estado == SitioMovil.EN_SU_SITIO and v.ultima_similitud > 0.9
-    # Lo coge: la mesa queda vacía. Hacen falta 2 comprobaciones para "fuera".
-    sin_movil = frame.copy()
-    sin_movil[380:460, 520:570] = 90
-    v.comprobar(sin_movil)
-    assert v.estado == SitioMovil.EN_SU_SITIO
-    v.comprobar(sin_movil)
-    assert v.estado == SitioMovil.FUERA
-    v.comprobar(frame)  # lo devuelve
-    assert v.estado == SitioMovil.EN_SU_SITIO
-
-    # Lo normal: YOLO no lo ve tumbado en la mesa, pero sí en la mano. Se sigue
-    # mientras se deja y, cuando la mano se aparta, ese es su sitio.
-    v = VigilanteMovil(lambda r: [], activo=True)
-    mano_baja = (500, 360, 600, 470)
-    en_mano = (515, 370, 575, 455)
-    v.seguir_en_mano(frame, [(0.3, en_mano)], [mano_baja])  # puntuación baja: no cuenta
-    assert not v.visto_en_mano
-    for _ in range(2):
-        v.seguir_en_mano(frame, [(0.7, en_mano)], [mano_baja])
-    assert v.visto_en_mano and v.estado == SitioMovil.BUSCANDO
-    for _ in range(4):  # lo suelta, pero la mano sigue encima: aún no
-        v.seguir_en_mano(frame, [], [mano_baja])
-    assert v.estado == SitioMovil.BUSCANDO
-    for _ in range(12):  # la mano sigue encima un rato: al final se fija igualmente
-        v.seguir_en_mano(frame, [], [mano_baja])
-    assert v.estado == SitioMovil.EN_SU_SITIO and v.recuadro == en_mano
-    v2 = VigilanteMovil(lambda r: [], activo=True)
-    for _ in range(2):
-        v2.seguir_en_mano(frame, [(0.7, en_mano)], [mano_baja])
-    for _ in range(4):  # aparta la mano: se fija enseguida
-        v2.seguir_en_mano(frame, [], [(100, 300, 180, 380)])
-    assert v2.estado == SitioMovil.EN_SU_SITIO
-    v2.comprobar(frame)
-    assert v2.estado == SitioMovil.EN_SU_SITIO
-    v2.comprobar(sin_movil); v2.comprobar(sin_movil)
-    assert v2.estado == SitioMovil.FUERA
-
-    # Recuadro marcado grande y móvil pequeño dentro (lo que pasó el 25/11): al
-    # quitarlo, el parecido puede seguir alto, pero el cambio de píxeles lo delata.
-    import cv2
-    mesa = cv2.GaussianBlur(rng.integers(120, 200, (480, 640, 3), dtype=np.uint8), (31, 31), 0)
-    con = mesa.copy()
-    con[360:440, 60:110] = 25
-    v3 = VigilanteMovil(lambda r: [], activo=True)
-    v3.marcar_a_mano(con, (22, 305, 175, 453))
-    v3.comprobar(np.clip(con.astype(int) + 30, 0, 255).astype(np.uint8))  # cambia la luz
-    assert v3.estado == SitioMovil.EN_SU_SITIO and v3.ultimo_cambio < 0.05
-    v3.comprobar(mesa); v3.comprobar(mesa)
-    assert v3.estado == SitioMovil.FUERA and v3.ultimo_cambio > 0.12
-
     # Móvil oscuro sobre mesa oscura (vídeo del 26/11): casi el mismo gris, pero
-    # distinto tono. Antes no se notaba al quitarlo; en color, sí.
-    mesa_oscura = np.full((480, 640, 3), (70, 62, 58), np.uint8)
-    mesa_oscura = np.clip(mesa_oscura.astype(int) + rng.integers(-4, 5, mesa_oscura.shape), 0, 255).astype(np.uint8)
-    con_oscuro = mesa_oscura.copy()
-    con_oscuro[385:460, 45:145] = (40, 74, 72)  # verdoso, con un gris parecido al de la mesa
+    # distinto tono. En gris no se notaría al quitarlo; en color, sí.
+    rng = np.random.default_rng(1)
+    mesa = np.full((480, 640, 3), (70, 62, 58), np.uint8)
+    mesa = np.clip(mesa.astype(int) + rng.integers(-4, 5, mesa.shape), 0, 255).astype(np.uint8)
+    con_movil = mesa.copy()
+    con_movil[385:460, 45:145] = (40, 74, 72)  # verdoso, con un gris parecido al de la mesa
     gris = lambda im: cv2.cvtColor(im, cv2.COLOR_RGB2GRAY)[385:460, 45:145].astype(int).mean()
-    assert abs(gris(con_oscuro) - gris(mesa_oscura)) < 8, "el gris apenas cambia"
-    v4 = VigilanteMovil(lambda r: [], activo=True)
-    v4.marcar_a_mano(con_oscuro, (31, 375, 158, 472))
-    v4.comprobar(con_oscuro)
-    assert v4.estado == SitioMovil.EN_SU_SITIO and v4.ultimo_cambio < 0.05
-    v4.comprobar(mesa_oscura); v4.comprobar(mesa_oscura)
-    assert v4.estado == SitioMovil.FUERA, f"móvil oscuro quitado: cambio {v4.ultimo_cambio:.2f}"
-    # Lo vuelve a dejar, algo movido: cuando la zona está quieta y ya no es la mesa
-    # vacía, es su nuevo sitio.
-    for _ in range(3):
-        v4.comprobar(mesa_oscura)  # aprende cómo se ve la mesa vacía
-    movido = mesa_oscura.copy()
-    movido[392:467, 60:158] = (40, 74, 72)
-    v4.comprobar(movido)
-    assert v4.estado == SitioMovil.FUERA, "una sola imagen no basta (podría ser una mano)"
-    for _ in range(3):
-        v4.comprobar(movido)
-    assert v4.estado == SitioMovil.EN_SU_SITIO, "vuelto a dejar algo movido: en su sitio"
-    v4.comprobar(mesa_oscura); v4.comprobar(mesa_oscura)
-    assert v4.estado == SitioMovil.FUERA, "y si se lo vuelve a llevar, fuera otra vez"
-    # Si no aparece al empezar, se vigila solo la mano.
-    v = VigilanteMovil(lambda r: [], activo=True)
-    for _ in range(30):
-        v.buscar(frame)
-    assert v.estado == SitioMovil.NO_ENCONTRADO and not v.vigilando
-    # Entonces se puede marcar a mano, y se vigila comparando con la imagen.
-    v.marcar_a_mano(frame, real)
-    assert v.estado == SitioMovil.EN_SU_SITIO
-    v.comprobar(sin_movil); v.comprobar(sin_movil)
-    assert v.estado == SitioMovil.FUERA
-    v.buscar_de_nuevo()
-    assert v.estado == SitioMovil.BUSCANDO and v.recuadro is None
+    assert abs(gris(con_movil) - gris(mesa)) < 8, "el gris apenas cambia"
+    zona = (31, 375, 158, 472)
+    referencia = color_zona(con_movil, zona)
+    assert cambio(con_movil, referencia, zona) < 0.05, "con el móvil, la zona no cambia"
+    assert cambio(mesa, referencia, zona) > 0.15, "sin el móvil, la zona cambia"
+    luz = np.clip(con_movil.astype(int) + 30, 0, 255).astype(np.uint8)
+    assert cambio(luz, referencia, zona) < 0.05, "un cambio de luz general no cuenta"
 
-    # Clasificación con el móvil aparcado.
+    # Clasificación con el móvil en su zona.
     cara, mano = (100, 100, 200, 200), (300, 300, 380, 380)
     tipex = Dispositivo("cell phone", 0.9, (310, 260, 370, 370))
     obs = Observacion(caras=[cara], manos=[mano], pinza_manos=[0.7], dispositivos=[tipex],
@@ -232,7 +133,7 @@ def prueba_movil_aparcado():
     t_ = simular(m2, Temporizador(), E, 3, 0.0)
     simular(m2, Temporizador(), D, 20, t_)
     assert m2.estado == E
-    print("OK  móvil aparcado (localizar, vigilar, preguntar)")
+    print("OK  móvil en su zona (comparar en color, clasificar, preguntar)")
 
 
 def prueba_preparacion():
@@ -252,30 +153,24 @@ def prueba_preparacion():
     print("OK  preparación (sin cuenta atrás o con 30 s, marcar el móvil, empezar antes)")
 
 
-def prueba_modos_clip():
-    """Las tres variantes con un boli que pasa las reglas pero CLIP rechaza, y al revés."""
+def prueba_reglas_mano():
+    """Las reglas de tamaño y pinza descartan lo que no es un móvil en la mano."""
     cara, mano = (100, 100, 200, 200), (300, 300, 380, 380)
 
-    def ver(modo, prob, pinza=0.7, recuadro=(310, 260, 370, 370)):
-        d = Dispositivo("cell phone", 0.8, recuadro, prob_clip=prob)
+    def ver(pinza=0.7, recuadro=(310, 260, 370, 370), usar_reglas=True):
+        d = Dispositivo("cell phone", 0.8, recuadro)
         obs = Observacion(caras=[cara], manos=[mano], pinza_manos=[pinza], dispositivos=[d])
-        marcar_cercania(obs, modo=modo)
+        marcar_cercania(obs, usar_reglas=usar_reglas)
         return d, clasificar(obs)
 
-    # CLIP dice que no es un móvil (p. ej., una cartera del tamaño de la mano).
-    assert ver("reglas", 0.1)[1] == M           # las reglas solas no lo pillan
-    d, estado = ver("reglas+clip", 0.1)
-    assert d.descartado == "clip" and estado == E
-    assert ver("clip", 0.1)[1] == E
-    # CLIP dice que sí, pero la mano está en pinza.
-    assert ver("reglas+clip", 0.9, pinza=0.1)[0].descartado == "pinza"
-    assert ver("clip", 0.9, pinza=0.1)[1] == M  # sin reglas, cuenta
-    # Si CLIP no ha dado resultado, no se descarta por CLIP.
-    assert ver("clip", None)[1] == M
-    # Lo que dirían las reglas se guarda siempre, para comparar.
-    d, _ = ver("clip", 0.9, recuadro=(320, 320, 350, 350))
-    assert d.descarte_reglas == "pequeño" and d.toca_mano
-    print("OK  modos de verificación (reglas / reglas+clip / clip)")
+    assert ver()[1] == M                                  # móvil cogido con la mano abierta
+    d, estado = ver(pinza=0.1)                            # mano en pinza: es un boli
+    assert d.descartado == "pinza" and estado == E
+    d, estado = ver(recuadro=(320, 320, 350, 350))        # demasiado pequeño para ser un móvil
+    assert d.descartado == "pequeño" and estado == E
+    d, estado = ver(pinza=0.1, usar_reglas=False)         # sin reglas, cuenta
+    assert estado == M and d.descarte_reglas == "pinza" and d.toca_mano
+    print("OK  reglas de la mano (tamaño y pinza)")
 
 
 def prueba_margen():
@@ -368,8 +263,8 @@ def prueba_preguntas():
 
 if __name__ == "__main__":
     prueba_clasificacion()
-    prueba_modos_clip()
-    prueba_movil_aparcado()
+    prueba_reglas_mano()
+    prueba_movil_en_zona()
     prueba_preparacion()
     prueba_margen()
     prueba_temporizador()

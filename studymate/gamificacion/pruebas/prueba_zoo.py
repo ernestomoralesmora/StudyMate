@@ -12,10 +12,9 @@ import json
 import tempfile
 from pathlib import Path
 
-from studymate.gamificacion import pecera as pc
+from studymate.gamificacion import calificacion as pc
 from studymate.gamificacion import zoo as z
-from studymate.gamificacion.escena import escena_a_svg
-from studymate.gamificacion.escena_zoo import ALTO, ANCHO, construir_recinto
+from studymate.gamificacion.escena_zoo import ALTO, ANCHO, construir_recinto, escena_a_svg
 
 
 def ok(cond: bool, texto: str) -> None:
@@ -118,10 +117,7 @@ def main() -> None:
         viejo = z.cargar(carpeta).recinto("Física")
         ok(viejo.salud == 10 and viejo.animales == 1, "los recintos de antes empiezan con las reglas nuevas (1 animal)")
         (carpeta / z.ARCHIVO).unlink()
-        pecera = pc.EstadoPecera.nueva()
-        pecera.salud, pecera.racha_buenas = 85, 2
-        pecera.peces += [pc.Pez(*pc.ESPECIES[0], nacido="2026-11-20")] * 2
-        pc.guardar(pecera, carpeta)
+        (carpeta / "pecera.json").write_text('{"salud": 85, "peces": []}', encoding="utf-8")
         migrado = z.cargar(carpeta)
         ok(migrado.recintos[0].asignatura == "General" and migrado.recintos[0].especie == "pez"
            and migrado.recintos[0].animales == 1,

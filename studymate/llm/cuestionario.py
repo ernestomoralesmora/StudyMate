@@ -1,4 +1,4 @@
-"""Cuestionario inicial de cada sesión (RF5, RF11).
+"""Cuestionario inicial de cada sesión (RF6).
 
 Antes de estudiar, el estudiante dice cuánto tiempo tiene, cuántos minutos seguidos
 aguanta concentrado, cómo de cansado está, qué temas quiere estudiar y qué dispositivos

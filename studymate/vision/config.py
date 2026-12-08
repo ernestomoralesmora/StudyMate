@@ -64,28 +64,11 @@ MIN_PINZA = 0.25                 # distancia pulgar-índice / tamaño de la palm
 # Durante la preparación el tiempo no cuenta.
 PREPARACION_S = None
 
-# --- Móvil aparcado (idea de la profesora, ver aparcado.py) -----------------
-# Cómo se sabe al empezar dónde está el móvil:
-#   "a_mano"      el estudiante lo marca con el ratón sobre la imagen (fiable)
-#   "automatico"  se sigue desde la mano hasta la mesa (en pruebas: el 25/11
-#                 fijó el sitio con el móvil todavía en el aire)
-# Medido el 25/11 marcándolo: "parecido" 0,68-0,74 con el móvil en su sitio y
-# 0,15-0,23 al cogerlo, así que el umbral de 0,60 los separa bien.
-LOCALIZAR_APARCADO = "a_mano"
-VECES_EN_MANO_PARA_SEGUIR = 2   # veces que tiene que verse en la mano (puntuación >= UMBRAL_MOVIL)
-PASADAS_MANO_APARTADA = 4       # análisis sin verlo en la mano y con la mano lejos para fijar el sitio
-UMBRAL_APARCADO = 0.30          # puntuación de YOLO para aceptar el móvil sobre la mesa
-VECES_PARA_APARCAR = 3          # tiene que verse en el mismo sitio estas veces...
-INTENTOS_BUSCAR_APARCADO = 30   # ...en como mucho estos análisis (unos 45 s)
-PERIODO_BUSQUEDA_APARCADO_S = 1.5  # cada cuánto se busca en toda la imagen
-LADO_BUSQUEDA_APARCADO = 320    # al buscarlo, la imagen se recorre en cuadros de este lado
-# Si aun así no lo encuentra, en la prueba de cámara se puede marcar a mano (tecla M).
-
-# Cómo se sabe si el móvil está en su sitio:
-#   "zona":     receta de Laura (30/11, vision/zona_movil.py): zona fija con o sin
-#               soporte + mano cerca al salir + esperar unos segundos antes de avisar.
-#   "recuadro": versión anterior (aparcado.py): compara la imagen del sitio marcado.
-MODO_SITIO_MOVIL = "zona"
+# --- Zona del móvil (receta de Ramón Hervás y Laura Villa, ver zona_movil.py) --
+# Zona fija con o sin soporte + mano cerca al salir + esperar unos segundos antes
+# de avisar. Al empezar, la zona se busca sola en toda la imagen o se marca con el ratón.
+PERIODO_BUSQUEDA_ZONA_S = 1.5   # cada cuánto se busca el móvil en toda la imagen
+LADO_BUSQUEDA_ZONA = 320        # al buscarlo, la imagen se recorre en cuadros de este lado
 
 # Zona del móvil. Para mirarla se usa el YOLO más preciso descargado (YOLO26m:
 # YOLO26 es la última versión de Ultralytics, 27/11). Solo analiza un recorte
@@ -106,55 +89,16 @@ SEGUNDOS_FUERA_AVISO = 1.5      # con mano al salir: «lo ha cogido» tras este 
 SEGUNDOS_SIN_MANO_PREGUNTAR = 6.0  # sin mano: si sigue fuera este tiempo, se pregunta
 
 
-PERIODO_APARCADO_S = 1.0        # cada cuánto se comprueba el sitio
-HOLGURA_APARCADO = 0.25         # cuánto se puede haber movido sin contar como "fuera"
-SIMILITUD_APARCADO = 0.60       # parecido mínimo con la imagen guardada al empezar
-# Además del parecido, qué parte de la zona marcada ha cambiado: si el recuadro
-# es grande y el móvil pequeño dentro, el parecido apenas baja al quitarlo.
-# Se compara en COLOR (espacio Lab), no en gris: un móvil oscuro sobre una mesa
-# oscura apenas cambia el gris al quitarlo, pero sí el tono. Medido el 26/11 con
-# el vídeo de Pablo (móvil negro en mesa oscura, recuadro ajustado): con el móvil
-# en su sitio cambia un 0-5 %; sin él, un 32-35 %. Con un recuadro grande y el
-# móvil pequeño dentro, al quitarlo cambia menos (~18 %): por eso el límite es
-# bajo. Si se deja el móvil algo movido (~22 %), se reconoce porque la zona ya no
-# se parece a cómo quedó vacía (ver aparcado.py) y se toma como su nuevo sitio.
+# Además de YOLO, se mira qué parte de la zona ha cambiado respecto a cómo se veía
+# con el móvil. Se compara en COLOR (espacio Lab), no en gris: un móvil oscuro sobre
+# una mesa oscura apenas cambia el gris al quitarlo, pero sí el tono. Medido el 26/11
+# con el vídeo de Pablo (móvil negro en mesa oscura): con el móvil en su sitio cambia
+# un 0-5 %; sin él, un 32-35 %.
 DIFERENCIA_PIXEL = 15           # distancia de color (Lab) para contar un píxel como cambiado
-CAMBIO_MAXIMO_APARCADO = 0.15   # si cambia más de esta fracción de la zona, no está
-CAMBIO_QUIETO = 0.05            # entre dos comprobaciones: la zona está quieta (no pasa una mano)
-FALLOS_PARA_FUERA = 2           # comprobaciones seguidas sin verlo para decir "fuera"
+CAMBIO_MAXIMO_ZONA = 0.15       # si cambia más de esta fracción de la zona, no está
 # Si el móvil ha desaparecido de su zona sin que se viera una mano, se pregunta
 # tras estos segundos (además de SEGUNDOS_SIN_MANO_PREGUNTAR, que ya se esperaron).
 MARGEN_MOVIL_FUERA_S = 1.0
-
-# --- Verificador CLIP (rama mejora/clip, en pruebas) --------------------------
-# Qué decide si una detección junto a la mano cuenta como móvil:
-#   "reglas"        solo las reglas de tamaño y pinza (lo de siempre)
-#   "reglas+clip"   las reglas y, además, CLIP tiene que decir que es un móvil
-#   "clip"          solo CLIP (sin las reglas de tamaño y pinza)
-# Con "reglas" no se carga CLIP. Para compararlas con la cámara:
-#   python -m studymate.vision.pruebas.prueba_detectores --modelo yolo_s --clip
-MODO_VERIFICACION = "reglas"
-# Probabilidad mínima (0-1) que tiene que dar CLIP a las frases de móvil.
-UMBRAL_CLIP = 0.5
-# El recorte para CLIP es el recuadro del móvil ampliado esta fracción por cada
-# lado (así se ve también la mano, que ayuda a distinguir boli y móvil).
-MARGEN_RECORTE_CLIP = 0.3
-HILOS_CLIP = 2
-# CLIP funciona mejor en inglés. Las del móvil suman a favor; las otras, en contra.
-CLIP_TEXTOS_MOVIL = (
-    "a photo of a hand holding a smartphone",
-    "a photo of a person using a mobile phone",
-    "a close-up photo of a phone screen",
-)
-CLIP_TEXTOS_OTROS = (
-    "a photo of a hand holding a pen",
-    "a photo of a hand holding a correction fluid pen",
-    "a photo of a hand holding a wallet",
-    "a photo of a hand writing on paper",
-    "a photo of an empty hand",
-    "a photo of a hand holding a notebook",
-    "a photo of a person's face",
-)
 
 # Modelo para el móvil (va en su propio hilo, no baja los fps de la cámara):
 #   "yolo"            YOLO26n con onnxruntime, ~20 ms. Menos falsos positivos.

@@ -7,7 +7,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from studymate.gamificacion import pecera as pc
+from studymate.gamificacion import calificacion as pc
 from studymate.llm.plan import Bloque, Plan
 from studymate.sesion.controlador import ControladorSesion, Fase, que_repasar
 from studymate.sesion.historial import (RegistroSesion, cargar_historial, estadisticas,
