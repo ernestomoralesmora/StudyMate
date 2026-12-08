@@ -138,6 +138,35 @@ def main() -> None:
     comprobar([b.minutos_estudio for b in pb.bloques] == [20, 20], "2 bloques de 20 min (40 de estudio)")
     print(describir_plan(pb))
 
+    print("\nPedir otro plan y ajustarlo a mano")
+    from studymate.llm.plan import ajustar_plan
+    p = perfil()
+    anterior = plan_basico(p)
+    pedidas = []
+
+    def modelo_corto(peticion):
+        pedidas.append(peticion)
+        return {"bloques": [{"tema": t, "objetivo": "o", "minutos_estudio": 10, "minutos_test": 0,
+                             "minutos_descanso": 3} for t in p.temas], "justificacion": "Bloques cortos."}
+    otro = generar_plan(p, modelo_corto, peticion="bloques más cortos", anterior=anterior)
+    comprobar("bloques más cortos" in pedidas[0] and "OTRO distinto" in pedidas[0],
+              "la petición y el plan anterior llegan al asistente")
+    comprobar([b.minutos_estudio for b in otro.bloques] == [10] * len(p.temas) and not otro.avisos,
+              "se respeta lo pedido aunque haya menos estudio que el máximo posible")
+
+    def modelo_roto(_peticion):
+        return {"bloques": [{"tema": "X", "objetivo": "o", "minutos_estudio": 99, "minutos_test": 0,
+                             "minutos_descanso": 3}], "justificacion": ""}
+    igual = generar_plan(p, modelo_roto, peticion="otro", anterior=anterior)
+    comprobar([b.minutos_estudio for b in igual.bloques] == [b.minutos_estudio for b in anterior.bloques]
+              and igual.avisos, "si el asistente no da uno válido, se queda el anterior con un aviso")
+    a_mano = plan_basico(p)
+    a_mano.bloques[0].minutos_estudio = 5
+    comprobar(not ajustar_plan(a_mano, p), "a mano se puede estudiar menos de lo máximo")
+    a_mano.bloques[0].minutos_estudio = 60
+    comprobar(any("debe estar entre" in e for e in ajustar_plan(a_mano, p)),
+              "pero no pasar de lo que aguanta concentrado")
+
     print("\nEl test va aparte: no cuenta en el tiempo disponible")
     pc = perfil(tiempo_disponible_min=15, concentracion_min=10, temas=["Tema 1"])
     pb = plan_basico(pc)

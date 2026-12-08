@@ -46,7 +46,8 @@ Recorrido:
 3. **Zoo:** un recinto pequeño por asignatura con su avance.
 4. **Nueva sesión:** se elige el animal de la asignatura → **cuestionario de esa asignatura**
    (sus temas, que se pueden ampliar; se proponen las respuestas de su última sesión) →
-   **plan** → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
+   **plan** (si no convence: «Pedir otro plan», diciendo qué cambiar, o «Ajustar a mano» los
+   minutos y el orden de los bloques) → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
    test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
 
 5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el número de preguntas

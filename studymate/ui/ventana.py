@@ -25,7 +25,7 @@ from studymate.gamificacion import zoo as z
 from studymate.llm.apuntes import limite_test, para_plan, para_test, seleccionar, unir
 from studymate.llm.cliente_groq import consultar_groq
 from studymate.llm.cuestionario import PerfilSesion
-from studymate.llm.plan import Plan, generar_plan, plan_basico, preguntas_por_test
+from studymate.llm.plan import Plan, _mismo_plan, generar_plan, plan_basico, preguntas_por_test
 from studymate.llm.preguntas import NUM_PREGUNTAS, generar_preguntas
 from studymate.sesion.controlador import ControladorSesion, Fase
 from studymate.sesion.historial import RegistroSesion, guardar_registro
@@ -189,11 +189,30 @@ class VentanaPrincipal(QMainWindow):
         self._lanzar(lambda: generar_plan(perfil, apuntes=apuntes_plan), "plan",
                      self._plan_listo, self._plan_fallo)
 
+    def rehacer_plan(self, peticion: str = "") -> None:
+        """«Pedir otro plan»: el asistente propone otro, con lo que el estudiante quiere cambiar."""
+        if self.perfil is None or self.plan is None:
+            return
+        anterior = self.plan
+        self.paginas["plan"].cargando(otro=True)
+        apuntes_plan = para_plan(self.apuntes, self.perfil.temas) if self.apuntes else None
+        perfil = self.perfil
+        self._lanzar(lambda: generar_plan(perfil, apuntes=apuntes_plan, peticion=peticion, anterior=anterior),
+                     "plan", self._plan_listo, self._plan_fallo)
+
+    def plan_ajustado(self, plan: Plan) -> None:
+        """El plan cambiado a mano (ya comprobado en la pantalla)."""
+        self.plan = plan
+        self.paginas["plan"].mostrar(plan)
+
     def _plan_listo(self, _etiqueta, plan: Plan) -> None:
         self.plan = plan
         self.paginas["plan"].mostrar(plan)
 
     def _plan_fallo(self, _etiqueta, error: str) -> None:
+        if self.plan is not None:  # al pedir otro plan: se queda el que había
+            self._plan_listo(None, _mismo_plan(self.plan, f"No se ha podido pedir otro plan ({error})."))
+            return
         self._plan_listo(None, plan_basico(self.perfil, f"No se ha podido crear el plan ({error})."))
 
     # --- Preparación y sesión ------------------------------------------------------------

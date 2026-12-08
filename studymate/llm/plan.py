@@ -130,8 +130,13 @@ def duracion_maxima_bloque(perfil: PerfilSesion) -> int:
     return max(MIN_ESTUDIO, int(perfil.concentracion_min * FACTOR_CANSANCIO[perfil.cansancio]))
 
 
-def validar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
-    """Devuelve la lista de errores del plan (vacía si es válido)."""
+def validar_plan(plan: Plan, perfil: PerfilSesion, exigir_optimo: bool = True) -> list[str]:
+    """Devuelve la lista de errores del plan (vacía si es válido).
+
+    Con exigir_optimo=False no se exige aprovechar al máximo el tiempo de estudio: el
+    estudiante ha pedido algo distinto (bloques más cortos, otro reparto…) o lo ha
+    ajustado a mano, y eso manda.
+    """
     errores = []
     maximo = duracion_maxima_bloque(perfil)
     if not plan.bloques:
@@ -163,7 +168,7 @@ def validar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
         errores.append(f"Faltan temas por incluir: {', '.join(sin_cubrir)}.")
     _, optimo = estudio_optimo(perfil)
     estudio = sum(b.minutos_estudio for b in plan.bloques)
-    if estudio < optimo - MAX_SIN_USAR:
+    if exigir_optimo and estudio < optimo - MAX_SIN_USAR:
         errores.append(
             f"Solo hay {estudio} min de estudio y se pueden conseguir {optimo}: usa menos "
             f"bloques y más largos (hasta {maximo} min cada uno)."
@@ -171,7 +176,8 @@ def validar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
     return errores
 
 
-def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | None) -> str:
+def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | None,
+              peticion: str = "", anterior: Plan | None = None) -> str:
     maximo = duracion_maxima_bloque(perfil)
     texto = (
         "Eres StudyMate, un compañero de estudio que planifica sesiones personalizadas.\n"
@@ -207,6 +213,20 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         texto += f"- Asignatura: {perfil.asignatura}\n"
     if apuntes and apuntes.strip():
         texto += f"\nAPUNTES (para fijar los objetivos):\n\"\"\"\n{apuntes.strip()[:6000]}\n\"\"\"\n"
+    if anterior is not None:
+        texto += (
+            "\nEl estudiante ya ha visto este plan y quiere OTRO distinto:\n"
+            + describir_plan(anterior) + "\n"
+        )
+        if peticion.strip():
+            texto += (
+                f"Lo que pide cambiar: «{peticion.strip()[:400]}». Hazle caso aunque eso "
+                "suponga menos tiempo de estudio o más bloques, pero respetando las demás "
+                "reglas (los límites de minutos y el tiempo disponible). En 'justificacion' "
+                "cuenta qué has cambiado.\n"
+            )
+        else:
+            texto += "Propón un reparto o unos objetivos diferentes, cumpliendo las reglas.\n"
     if errores:
         texto += (
             "\nTu plan anterior no cumplía las reglas por estos motivos. Corrígelo:\n- "
@@ -356,11 +376,16 @@ def generar_plan(
     consultar_modelo: Callable[[str], dict] | None = None,
     apuntes: str | None = None,
     reintentos: int = 1,
+    peticion: str = "",
+    anterior: Plan | None = None,
 ) -> Plan:
     """Genera el plan con el LLM, lo valida y, si hace falta, usa el plan básico.
 
     `consultar_modelo(peticion) -> dict` devuelve el JSON del plan. Por defecto usa Groq.
+    Con `anterior` se pide OTRO plan (botón «Pedir otro plan»), con la `peticion` del
+    estudiante si ha escrito qué cambiar. Si no se consigue, se mantiene el anterior.
     """
+    otro = anterior is not None
     from studymate.llm.cliente_groq import ErrorConexionLLM, consultar_json
 
     if consultar_modelo is None:
@@ -370,13 +395,15 @@ def generar_plan(
     errores: list[str] | None = None
     for _ in range(reintentos + 1):
         try:
-            plan = _a_plan(consultar_modelo(_peticion(perfil, apuntes, errores)))
+            plan = _a_plan(consultar_modelo(_peticion(perfil, apuntes, errores, peticion, anterior)))
         except ErrorConexionLLM as error:
+            if otro:
+                return _mismo_plan(anterior, f"No se ha podido pedir otro plan ({error}). Sigue el anterior.")
             return plan_basico(perfil, f"No se ha podido usar el asistente ({error}). Se usa un plan básico.")
         except (KeyError, TypeError, ValueError) as error:
             errores = [f"La respuesta no tenía el formato pedido ({error})."]
             continue
-        errores = validar_plan(plan, perfil)
+        errores = validar_plan(plan, perfil, exigir_optimo=not peticion.strip())
         if not errores:
             for b in plan.bloques:  # los temas, con el nombre exacto del estudiante
                 suyos = _temas_del_bloque(b.tema, perfil.temas)
@@ -385,14 +412,34 @@ def generar_plan(
             if len(perfil.temas) > len(plan.bloques):
                 plan.notas.append(nota_temas(len(perfil.temas), len(plan.bloques)))
             plan.notas += notas_test(perfil)
+            if peticion.strip():
+                plan.notas.insert(0, f"Hecho a partir de lo que pediste: «{peticion.strip()[:120]}».")
             return plan
-        arreglado = reparar_plan(plan, perfil)
+        # Si ha pedido algo concreto, «reparar» pondría los tiempos de siempre y desharía
+        # lo que pidió: se reintenta y, si no, se queda el plan anterior.
+        arreglado = None if peticion.strip() else reparar_plan(plan, perfil)
         if arreglado is not None:
             return arreglado
         print("[plan] El plan del asistente no vale:", "; ".join(errores), file=sys.stderr)
+    if otro:
+        return _mismo_plan(anterior, "El asistente no ha dado un plan nuevo que cumpla las reglas. "
+                                     "Sigue el anterior: puedes ajustarlo a mano.")
     return plan_basico(
         perfil, "El asistente no ha dado un plan válido: se usa un plan básico."
     )
+
+
+def _mismo_plan(anterior: Plan, aviso: str) -> Plan:
+    """El plan anterior tal cual, con un aviso de por qué no ha cambiado."""
+    return Plan([Bloque(**vars(b)) for b in anterior.bloques], anterior.justificacion,
+                origen=anterior.origen, avisos=[aviso], notas=list(anterior.notas))
+
+
+def ajustar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
+    """Comprueba un plan cambiado a mano: los mismos límites, sin exigir el máximo de estudio."""
+    if plan.bloques:
+        plan.bloques[-1].minutos_descanso = 0  # tras el último bloque no hay descanso
+    return validar_plan(plan, perfil, exigir_optimo=False)
 
 
 def describir_plan(plan: Plan) -> str:
