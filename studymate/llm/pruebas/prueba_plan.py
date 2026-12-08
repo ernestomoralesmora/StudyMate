@@ -8,6 +8,7 @@ from studymate.llm.cuestionario import PerfilSesion
 from studymate.llm.plan import (
     _a_plan,
     preguntas_por_test,
+    temas_repetidos,
     estudio_optimo,
     describir_plan,
     duracion_maxima_bloque,
@@ -166,6 +167,26 @@ def main() -> None:
     a_mano.bloques[0].minutos_estudio = 60
     comprobar(any("debe estar entre" in e for e in ajustar_plan(a_mano, p)),
               "pero no pasar de lo que aguanta concentrado")
+
+    print("\nNo se repiten temas")
+    p4 = perfil(tiempo_disponible_min=45, concentracion_min=10,
+                temas=["T1 DSSII Introducción", "T2 Nuevas tendencias", "T3 Metodologías", "T4 Evaluación"])
+
+    def modelo_repite(_peticion):
+        return {"bloques": [
+            {"tema": "T1 DSSII Introducción, T2 Nuevas tendencias", "objetivo": "a", "minutos_estudio": 7,
+             "minutos_test": 0, "minutos_descanso": 10},
+            {"tema": "T3 Metodologías, T4 Evaluación", "objetivo": "b", "minutos_estudio": 7,
+             "minutos_test": 0, "minutos_descanso": 5},
+            {"tema": "T1 DSSII Introducción", "objetivo": "c", "minutos_estudio": 5,
+             "minutos_test": 0, "minutos_descanso": 0}], "justificacion": "j"}
+    sin = generar_plan(p4, modelo_repite, peticion="descansos más largos", anterior=plan_basico(p4))
+    comprobar(len(sin.bloques) == 2 and not temas_repetidos(sin, p4),
+              "el bloque que solo repetía el tema 1 se quita (caso de Pablo)")
+    con = generar_plan(p4, modelo_repite, peticion="repasa otra vez el tema 1", anterior=plan_basico(p4))
+    comprobar(len(con.bloques) == 3, "si pide repasar un tema, sí se puede repetir")
+    comprobar(any("salen en varios" in e for e in validar_plan(_a_plan(modelo_repite("")), p4)),
+              "la validación avisa de los temas repetidos")
 
     print("\nEl test va aparte: no cuenta en el tiempo disponible")
     pc = perfil(tiempo_disponible_min=15, concentracion_min=10, temas=["Tema 1"])

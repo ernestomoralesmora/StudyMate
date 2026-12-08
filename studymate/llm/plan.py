@@ -130,7 +130,54 @@ def duracion_maxima_bloque(perfil: PerfilSesion) -> int:
     return max(MIN_ESTUDIO, int(perfil.concentracion_min * FACTOR_CANSANCIO[perfil.cansancio]))
 
 
-def validar_plan(plan: Plan, perfil: PerfilSesion, exigir_optimo: bool = True) -> list[str]:
+def temas_repetidos(plan: Plan, perfil: PerfilSesion) -> list[str]:
+    """Temas del estudiante que aparecen en más de un bloque."""
+    vistos, repetidos = set(), []
+    for b in plan.bloques:
+        for t in set(_temas_del_bloque(b.tema, perfil.temas)):
+            if t in vistos and t not in repetidos:
+                repetidos.append(t)
+            vistos.add(t)
+    return repetidos
+
+
+def quitar_repetidos(plan: Plan, perfil: PerfilSesion) -> None:
+    """Deja cada tema solo en el primer bloque donde sale. Un bloque que se queda sin temas
+    se quita (el plan dura menos, nunca más). Los textos que no son temas del estudiante
+    no se tocan."""
+    vistos = set()
+    nuevos = []
+    for b in plan.bloques:
+        suyos = _temas_del_bloque(b.tema, perfil.temas)
+        if not suyos:
+            nuevos.append(b)
+            continue
+        libres = [t for t in suyos if t not in vistos]
+        vistos.update(suyos)
+        if not libres:
+            continue  # bloque que solo repetía temas: fuera
+        if len(libres) < len(suyos):
+            b.tema = ", ".join(libres)
+        nuevos.append(b)
+    if nuevos and len(nuevos) < len(plan.bloques):
+        # los minutos de estudio del bloque quitado pasan a los demás, sin pasar del máximo
+        libres = sum(b.minutos_estudio for b in plan.bloques) - sum(b.minutos_estudio for b in nuevos)
+        maximo = duracion_maxima_bloque(perfil)
+        for b in nuevos:
+            extra = min(libres, max(0, maximo - b.minutos_estudio))
+            b.minutos_estudio += extra
+            libres -= extra
+        nuevos[-1].minutos_descanso = 0
+    plan.bloques = nuevos
+
+
+def quiere_repetir(peticion: str) -> bool:
+    """¿Ha pedido el estudiante repasar o repetir algún tema?"""
+    return bool(re.search(r"repet|repas|otra vez|dos veces|de nuevo|refuerz|reforz", peticion.lower()))
+
+
+def validar_plan(plan: Plan, perfil: PerfilSesion, exigir_optimo: bool = True,
+                 permitir_repetir: bool | None = None) -> list[str]:
     """Devuelve la lista de errores del plan (vacía si es válido).
 
     Con exigir_optimo=False no se exige aprovechar al máximo el tiempo de estudio: el
@@ -166,6 +213,13 @@ def validar_plan(plan: Plan, perfil: PerfilSesion, exigir_optimo: bool = True) -
                   if not any(t in _temas_del_bloque(b.tema, [t]) for b in plan.bloques)]
     if sin_cubrir:
         errores.append(f"Faltan temas por incluir: {', '.join(sin_cubrir)}.")
+    if permitir_repetir is None:
+        permitir_repetir = len(perfil.temas) < len(plan.bloques)
+    if not permitir_repetir:
+        repetidos = temas_repetidos(plan, perfil)
+        if repetidos:
+            errores.append(f"Cada tema va en un solo bloque, y estos salen en varios: {', '.join(repetidos)}. "
+                           "No repitas temas: si sobra un bloque, quítalo.")
     _, optimo = estudio_optimo(perfil)
     estudio = sum(b.minutos_estudio for b in plan.bloques)
     if exigir_optimo and estudio < optimo - MAX_SIN_USAR:
@@ -194,6 +248,9 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         "- Usa exactamente los nombres de los temas que da el estudiante y que todos "
         "aparezcan. Si hay más temas que bloques, agrupa varios en un bloque "
         "separándolos por comas en 'tema'.\n"
+        "- Cada tema va en UN SOLO bloque: no repitas ningún tema en otro bloque (salvo que "
+        "haya menos temas que bloques, o que el estudiante pida repasar uno). Si no hay temas "
+        "para llenar un bloque, usa menos bloques.\n"
         f"- Maximiza el tiempo de ESTUDIO: cada bloque añade un descanso, así que usa "
         f"los menos bloques posibles, cada uno lo más cerca de {maximo} min. El estudio total "
         f"debe ser de al menos {estudio_optimo(perfil)[1] - MAX_SIN_USAR} min. Bloques de "
@@ -328,9 +385,11 @@ def reparar_plan(plan: Plan, perfil: PerfilSesion) -> Plan | None:
     """
     temas = perfil.temas
     unidades = []  # (temas del estudiante, objetivo) de cada bloque del asistente
+    usados = set()
     for b in plan.bloques:
-        suyos = _temas_del_bloque(b.tema, temas)
+        suyos = [t for t in _temas_del_bloque(b.tema, temas) if t not in usados]  # sin repetir
         if suyos:
+            usados.update(suyos)
             unidades.append((suyos, b.objetivo.strip() or f"Estudiar {', '.join(suyos)}"))
     if not unidades:
         return None
@@ -403,7 +462,10 @@ def generar_plan(
         except (KeyError, TypeError, ValueError) as error:
             errores = [f"La respuesta no tenía el formato pedido ({error})."]
             continue
-        errores = validar_plan(plan, perfil, exigir_optimo=not peticion.strip())
+        if not quiere_repetir(peticion) and len(perfil.temas) >= len(plan.bloques):
+            quitar_repetidos(plan, perfil)  # si el asistente repite un tema, se quita del bloque que sobra
+        errores = validar_plan(plan, perfil, exigir_optimo=not peticion.strip(),
+                               permitir_repetir=True if quiere_repetir(peticion) else None)
         if not errores:
             for b in plan.bloques:  # los temas, con el nombre exacto del estudiante
                 suyos = _temas_del_bloque(b.tema, perfil.temas)
@@ -439,7 +501,7 @@ def ajustar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
     """Comprueba un plan cambiado a mano: los mismos límites, sin exigir el máximo de estudio."""
     if plan.bloques:
         plan.bloques[-1].minutos_descanso = 0  # tras el último bloque no hay descanso
-    return validar_plan(plan, perfil, exigir_optimo=False)
+    return validar_plan(plan, perfil, exigir_optimo=False, permitir_repetir=True)
 
 
 def describir_plan(plan: Plan) -> str:
