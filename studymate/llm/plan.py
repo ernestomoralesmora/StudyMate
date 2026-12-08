@@ -423,7 +423,7 @@ def generar_plan(
         print("[plan] El plan del asistente no vale:", "; ".join(errores), file=sys.stderr)
     if otro:
         return _mismo_plan(anterior, "El asistente no ha dado un plan nuevo que cumpla las reglas. "
-                                     "Sigue el anterior: puedes ajustarlo a mano.")
+                                     "Sigue el anterior: puedes editarlo manualmente.")
     return plan_basico(
         perfil, "El asistente no ha dado un plan válido: se usa un plan básico."
     )

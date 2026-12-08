@@ -3,7 +3,7 @@
 Si no convence, el estudiante puede:
 - pedir OTRO plan al asistente, diciendo (si quiere) qué cambiar: «bloques más cortos»,
   «empieza por el tema 3»…;
-- ajustarlo a mano: los minutos de estudio y de descanso de cada bloque y el orden de los
+- editarlo manualmente: los minutos de estudio y de descanso de cada bloque y el orden de los
   bloques. La aplicación comprueba que quepa en el tiempo disponible y que ningún bloque
   pase de lo que aguanta concentrado;
 - o volver al cuestionario y cambiar sus respuestas.
@@ -50,7 +50,7 @@ class PantallaPlan(Pagina):
 
         botones = QHBoxLayout()
         self.volver = boton("Cambiar mis respuestas", None, lambda: ventana.ir("cuestionario"))
-        self.ajustar = boton("Ajustar a mano", None, self._cambiar_modo)
+        self.ajustar = boton("Editar manualmente", None, self._cambiar_modo)
         botones.addWidget(self.volver)
         botones.addWidget(self.ajustar)
         botones.addStretch()
@@ -112,7 +112,7 @@ class PantallaPlan(Pagina):
             self.capa_contenido.addWidget(tarjeta(etiqueta("POR QUÉ ESTE PLAN", "seccion"), porque))
         self.capa_contenido.addWidget(self._tarjeta_otro_plan())
         self.capa_contenido.addStretch()
-        self.ajustar.setText("Ajustar a mano")
+        self.ajustar.setText("Editar manualmente")
         for b in (self.empezar, self.ajustar, self.volver):
             b.setEnabled(True)
         self.empezar.setFocus()
@@ -130,13 +130,13 @@ class PantallaPlan(Pagina):
         fila.addWidget(pedir)
         return tarjeta(etiqueta("¿NO TE CONVENCE?", "seccion"),
                        etiqueta("Pide otro plan al asistente y, si quieres, dile qué cambiar. También "
-                                "puedes ajustar tú los minutos con «Ajustar a mano».", "nota"),
+                                "puedes cambiar tú los minutos con «Editar manualmente».", "nota"),
                        fila, espacio=8, margen=16)
 
     def _pedir_otro(self) -> None:
         self.ventana.rehacer_plan(self.peticion.text().strip())
 
-    # --- Ajustar a mano ------------------------------------------------------------------
+    # --- Editar manualmente ------------------------------------------------------------------
     def _cambiar_modo(self) -> None:
         if self.plan is None:
             return
@@ -144,7 +144,7 @@ class PantallaPlan(Pagina):
             self._borrador = [Bloque(**vars(b)) for b in self.plan.bloques]
             self._editar()
             return
-        # «Hecho»: se aplica si cumple los límites
+        # «Guardar cambios»: se aplica si cumple los límites
         nuevo = Plan(self._borrador, self.plan.justificacion, origen="manual",
                      notas=[n for n in self.plan.notas if not n.startswith("Hecho a partir")])
         errores = ajustar_plan(nuevo, self.ventana.perfil)
@@ -157,7 +157,7 @@ class PantallaPlan(Pagina):
         self.editando = True
         self._vaciar()
         self.companero.set_expresion("concentrado")
-        self.titulo.setText("Ajusta tu plan")
+        self.titulo.setText("Edita tu plan")
         perfil = self.ventana.perfil
         maximo = duracion_maxima_bloque(perfil)
         self.subtitulo.setText(f"Cambia los minutos o el orden de los bloques. Cada bloque, de "
@@ -165,40 +165,44 @@ class PantallaPlan(Pagina):
         n = len(self._borrador)
         for i, b in enumerate(self._borrador):
             nombre = etiqueta(f"Bloque {i + 1} · {b.tema}", "etiqueta_campo", ajustar=True)
+            nombre.setMinimumHeight(nombre.sizeHint().height())
             nombre.setTextFormat(Qt.PlainText)
             estudio = SelectorMinutos(_opciones(MIN_ESTUDIO, maximo), MIN_ESTUDIO, maximo)
             estudio.setValue(b.minutos_estudio)
             estudio.setAccessibleName(f"Minutos de estudio del bloque {i + 1}")
+            estudio.setMinimumWidth(130)  # que no se corte el número
             estudio.currentTextChanged.connect(lambda _t, i=i, s=estudio: self._cambio(i, "estudio", s))
             fila = QHBoxLayout()
             fila.setSpacing(10)
+            fila.setContentsMargins(0, 4, 0, 0)
             fila.addWidget(etiqueta("Estudio:", None, ajustar=False))
             fila.addWidget(estudio)
             if i < n - 1:
                 descanso = SelectorMinutos(_opciones(MIN_DESCANSO, MAX_DESCANSO), MIN_DESCANSO, MAX_DESCANSO)
                 descanso.setValue(max(MIN_DESCANSO, b.minutos_descanso))
                 descanso.setAccessibleName(f"Minutos de descanso después del bloque {i + 1}")
+                descanso.setMinimumWidth(130)
                 descanso.currentTextChanged.connect(lambda _t, i=i, s=descanso: self._cambio(i, "descanso", s))
                 fila.addSpacing(16)
                 fila.addWidget(etiqueta("Descanso después:", None, ajustar=False))
                 fila.addWidget(descanso)
             fila.addStretch()
-            subir = boton("↑", None, lambda _=False, i=i: self._mover(i, -1))
-            bajar = boton("↓", None, lambda _=False, i=i: self._mover(i, 1))
-            subir.setToolTip("Subir el bloque")
-            bajar.setToolTip("Bajar el bloque")
+            subir = boton("↑ Subir", None, lambda _=False, i=i: self._mover(i, -1))
+            bajar = boton("↓ Bajar", None, lambda _=False, i=i: self._mover(i, 1))
+            for b_ in (subir, bajar):
+                b_.setMinimumWidth(110)
             subir.setEnabled(i > 0)
             bajar.setEnabled(i < n - 1)
             fila.addWidget(subir)
             fila.addWidget(bajar)
-            self.capa_contenido.addWidget(tarjeta(nombre, fila, espacio=8, margen=16))
+            self.capa_contenido.addWidget(tarjeta(nombre, fila, espacio=10, margen=18))
         self.total = etiqueta("", "etiqueta_campo")
         self.error_ajuste = etiqueta("", "error")
         self.capa_contenido.addWidget(self.total)
         self.capa_contenido.addWidget(self.error_ajuste)
         self.capa_contenido.addStretch()
-        self.ajustar.setText("Hecho")
-        self.empezar.setEnabled(False)  # primero «Hecho», para comprobar el plan
+        self.ajustar.setText("Guardar cambios")
+        self.empezar.setEnabled(False)  # primero «Guardar cambios», para comprobar el plan
         self._recalcular()
 
     def _cambio(self, i: int, que: str, selector) -> None:
