@@ -9,7 +9,7 @@ from studymate.gamificacion import zoo as z
 from studymate.sesion.historial import cargar_historial, estadisticas
 
 from .. import estilo
-from ..comun import Pagina, boton, etiqueta, preguntar, tarjeta
+from ..comun import Interruptor, Pagina, boton, etiqueta, preguntar, tarjeta
 from ..companero import Companero
 from ..dialogo_asignatura import DialogoAsignatura
 from ..zoo_widget import AnimalIcono, RecintoWidget
@@ -71,7 +71,8 @@ QPushButton { min-height: 36px; font-size: 14px; }
 
 
 class TarjetaRecinto(QFrame):
-    def __init__(self, recinto: z.Recinto, al_quitar, al_estudiar, al_test):
+    def __init__(self, recinto: z.Recinto, al_quitar, al_estudiar, al_test,
+                 al_cambiar_animales=None):
         super().__init__()
         self.setObjectName("tarjeta")
         self.setFixedWidth(ANCHO_TARJETA)  # tamaño fijo: no se estiran aunque haya pocas
@@ -144,6 +145,18 @@ class TarjetaRecinto(QFrame):
         acciones.addWidget(quitar)
         cuerpo.addWidget(estudiar)
         cuerpo.addLayout(acciones)
+        if al_cambiar_animales is not None:
+            # Modo presentación: enseñar cómo crece o se vacía el recinto sin hacer tests.
+            menos = boton(f"− {r.animal.nombre.lower()}", None, lambda: al_cambiar_animales(r, -1))
+            mas = boton(f"+ {r.animal.nombre.lower()}", None, lambda: al_cambiar_animales(r, 1))
+            menos.setAccessibleName(f"Quitar un animal de {r.asignatura}")
+            mas.setAccessibleName(f"Añadir un animal a {r.asignatura}")
+            menos.setEnabled(r.animales > 0)
+            mas.setEnabled(r.animales < z.MAX_ANIMALES)
+            demo = QHBoxLayout()
+            demo.addWidget(menos, 1)
+            demo.addWidget(mas, 1)
+            cuerpo.addLayout(demo)
         capa.addLayout(cuerpo)
 
 
@@ -210,12 +223,25 @@ class PantallaInicio(Pagina):
             cifras.addWidget(etiqueta(texto, "nota"), (i // 2) * 2 + 1, i % 2)
         resumen = tarjeta(etiqueta("TU ZOO", "seccion"), cifras)
 
+        # Modo presentación: botones + y − en cada recinto para enseñar el zoo.
+        self.presentacion = Interruptor(False, "Modo presentación")
+        self.presentacion.toggled.connect(self._cambiar_presentacion)
+        fila_presentacion = QHBoxLayout()
+        fila_presentacion.addWidget(self.presentacion)
+        fila_presentacion.addWidget(etiqueta("Modo presentación", "etiqueta_campo", ajustar=False))
+        fila_presentacion.addStretch()
+        self.explica_presentacion = etiqueta("Añade o quita animales sin hacer tests, para enseñar "
+                                             "cómo cambia el zoo.", "nota")
+        self.aviso_presentacion = etiqueta("", "nota")
+        caja_presentacion = tarjeta(fila_presentacion, self.explica_presentacion, self.aviso_presentacion)
+
         # Antes había aquí una tarjeta «Tu última sesión» al volver de una sesión; se
         # solapaba con el resto y repetía lo que ya está en el resumen y el historial.
         lateral = QVBoxLayout()
         lateral.setSpacing(16)
         lateral.addWidget(acciones)
         lateral.addWidget(resumen)
+        lateral.addWidget(caja_presentacion)
         lateral.addStretch()
         caja_lateral = QWidget()
         caja_lateral.setLayout(lateral)
@@ -268,8 +294,9 @@ class PantallaInicio(Pagina):
             self.rejilla.addWidget(vacio, 0, 0)
             self.rejilla.setRowStretch(1, 1)
             return
+        cambiar = self._cambiar_animales if self.presentacion.isChecked() else None
         self.tarjetas = [TarjetaRecinto(r, self._quitar, self.ventana.elegir_asignatura,
-                                        self.ventana.preparar_test_libre) for r in zoo.recintos]
+                                        self.ventana.preparar_test_libre, cambiar) for r in zoo.recintos]
         self._recolocar()
 
     def _recolocar(self) -> None:
@@ -290,6 +317,16 @@ class PantallaInicio(Pagina):
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
         self._recolocar()
+
+    def _cambiar_presentacion(self, activo: bool) -> None:
+        self.aviso_presentacion.setText("")
+        self._pintar_recintos(z.cargar(self.ventana.carpeta))
+
+    def _cambiar_animales(self, recinto: z.Recinto, cambio: int) -> None:
+        zoo = z.cargar(self.ventana.carpeta)
+        self.aviso_presentacion.setText(z.cambiar_animales(zoo, recinto.asignatura, cambio))
+        z.guardar(zoo, self.ventana.carpeta)
+        self.al_mostrar()
 
     def _renombrar(self) -> None:
         zoo = z.cargar(self.ventana.carpeta)

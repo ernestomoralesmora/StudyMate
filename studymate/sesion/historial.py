@@ -36,6 +36,10 @@ class RegistroSesion:
     descanso_min: int = 0
     con_test: bool = False
     perdido_min: float | None = None
+    # True desde que el tiempo se para con el móvil o fuera (10/12): perdido_min es
+    # entonces el rato parado. Antes era el estudio previsto que no se hizo.
+    tiempo_parado: bool = False
+    descanso_quitado_min: int = 0   # minutos de descanso quitados por reincidir
     terminada_antes: bool = False
     desglose: list[str] = field(default_factory=list)
     bien: list[str] = field(default_factory=list)

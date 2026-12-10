@@ -6,7 +6,7 @@ botones o con las teclas S y N. Si el móvil se mueve de su sitio, suena un avis
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QFrame, QHBoxLayout,
                                QProgressBar, QVBoxLayout)
 
 from studymate.vision.estados import Estado
@@ -14,7 +14,7 @@ from studymate.vision.observacion import SitioMovil
 
 from .. import estilo
 from ..camara_widget import CamaraWidget
-from ..comun import Interruptor, Pagina, boton, etiqueta, minutos, preguntar, tarjeta
+from ..comun import Interruptor, Pagina, boton, etiqueta, minutos, pitar, preguntar, tarjeta
 from ..companero import Companero
 
 
@@ -49,8 +49,12 @@ class PantallaSesion(Pagina):
         self.progreso.setAccessibleName("Progreso del bloque")
         self.total = etiqueta("", "nota")
         self.total.setAlignment(Qt.AlignCenter)
+        # Descanso que toca después (baja si se repiten las pausas en el bloque).
+        self.descanso = etiqueta("", "nota", ajustar=True)
+        self.descanso.setAlignment(Qt.AlignCenter)
         principal = tarjeta(self.companero, self.estado, etiqueta("QUEDA DE ESTE BLOQUE", "seccion"),
-                            self.restante, self.progreso, self.total, espacio=10, margen=24)
+                            self.restante, self.progreso, self.total, self.descanso,
+                            espacio=10, margen=24)
 
         # Columna de la cámara.
         self.camara = CamaraWidget(permitir_marcar=False)
@@ -116,9 +120,24 @@ class PantallaSesion(Pagina):
         self.objetivo.setText(f"Objetivo: {b.objetivo}")
         self.banner.hide()
         self._banner_visible = False
+        self._estado_anterior = None
         # Se recuerda lo elegido en la sesión anterior (mientras la app está abierta).
         self.ver_camara.setChecked(self.ventana.mostrar_camara)
         self.setFocus()
+
+    def _mostrar_descanso(self, c) -> None:
+        if c.es_ultimo_bloque or c.bloque.minutos_descanso <= 0:
+            self.descanso.setText("")
+            return
+        texto = f"Descanso después: {c.minutos_descanso} min"
+        if c.descanso_quitado_min:
+            texto += (f" (te he quitado {c.descanso_quitado_min} por parar "
+                      f"{c.pausas_bloque} veces en este bloque)")
+            self.descanso.setStyleSheet(f"color: {estilo.MOVIL};")
+        else:
+            texto += ". Si paras más de una vez en el bloque, se acorta."
+            self.descanso.setStyleSheet("")
+        self.descanso.setText(texto)
 
     def _cambiar_camara(self, ver: bool) -> None:
         self.ventana.mostrar_camara = ver
@@ -142,8 +161,14 @@ class PantallaSesion(Pagina):
         self.restante.setText(minutos(c.restante_bloque_s))
         self.restante.setStyleSheet(f"color: {estilo.TEXTO if estado == 'ESTUDIANDO' else estilo.TEXTO_2};")
         self.progreso.setValue(int(1000 * c.progreso_bloque))
-        pausa = "" if estado == "ESTUDIANDO" else "  ·  el tiempo está parado"
+        pausa = "  ·  el tiempo está parado" if c.parado else ""
         self.total.setText(f"Estudiado hoy: {minutos(c.estudiado_s)}{pausa}")
+        # Pitido al pasar a «Usando el móvil» o «Ausente»: StudyMate te ha visto.
+        if (inst.estado in (Estado.USANDO_MOVIL, Estado.AUSENTE)
+                and inst.estado != self._estado_anterior and c.ha_empezado):
+            pitar(660 if inst.estado == Estado.AUSENTE else 880)
+        self._estado_anterior = inst.estado
+        self._mostrar_descanso(c)
 
         if self.ver_camara.isChecked():
             self.camara.set_frame(inst.frame)
@@ -159,8 +184,6 @@ class PantallaSesion(Pagina):
         elif sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO) and recuadro:
             self.camara.set_sitio(recuadro, estilo.MOVIL, "¡no está!")
             self.sitio.setText("📱 Tu móvil no está en su zona: el tiempo se para hasta que lo dejes.")
-            if sitio == SitioMovil.FUERA and self._sitio_anterior != SitioMovil.FUERA:
-                QApplication.beep()  # la alarma, al confirmar que lo ha cogido
         else:
             self.camara.set_sitio(None)
             self.sitio.setText("Se vigila el móvil en tus manos." if sitio != SitioMovil.SIN_USAR
@@ -172,7 +195,7 @@ class PantallaSesion(Pagina):
         if duda and not self._banner_visible:
             if sitio in (SitioMovil.FUERA, SitioMovil.DESAPARECIDO):
                 self.pregunta.setText("Tu móvil no está en su zona. ¿Sigues estudiando?")
-                QApplication.beep()  # la alarma
+                pitar()  # la alarma
             else:
                 self.pregunta.setText("No te veo bien. ¿Sigues estudiando?")
             self.banner.show()

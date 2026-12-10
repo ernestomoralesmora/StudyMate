@@ -57,6 +57,20 @@ def main() -> None:
         otro.anadir(f"Asignatura {i}", especie)
     ok(len(otro.recintos) == 10 and not otro.especies_libres(), "caben 10 asignaturas, una por animal")
 
+    print("\nModo presentación")
+    demo = z.Zoo()
+    demo.anadir("Física", "rana")
+    texto = z.cambiar_animales(demo, "Física", 1)
+    ok(demo.recinto("Física").animales == 2 and "sube al 20 %" in texto, f"+1 animal: {texto}")
+    z.cambiar_animales(demo, "Física", -1)
+    texto = z.cambiar_animales(demo, "Física", -1)
+    ok(demo.recinto("Física").animales == 0 and "baja al 0 %" in texto, f"-1 animal: {texto}")
+    ok("ya está vacío" in z.cambiar_animales(demo, "Física", -1), "no baja de 0")
+    for _ in range(12):
+        z.cambiar_animales(demo, "Física", 1)
+    ok(demo.recinto("Física").animales == z.MAX_ANIMALES and demo.recinto("Física").tests == [],
+       "no pasa de 10 y no cuenta como test")
+
     print("\nTemas de cada asignatura")
     fis = otro.recinto("Asignatura 0")
     fis.anadir_tema("  Cinemática ")

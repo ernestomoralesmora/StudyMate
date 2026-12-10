@@ -39,7 +39,7 @@ class PantallaResumen(Pagina):
         rejilla.setVerticalSpacing(2)
         for i, (clave, texto) in enumerate([
                 ("estudiado", "estudiado de verdad"), ("plan", "estudio previsto"),
-                ("aprovechado", "aprovechado"), ("perdido", "perdido en pausas"),
+                ("aprovechado", "aprovechado"), ("perdido", "en pausas"),
                 ("bloques", "bloques completos"), ("test", "aciertos en tests"),
                 ("movil", "veces con el móvil"), ("ausente", "ausencias")]):
             cifra = etiqueta("–", "cifra")
@@ -111,7 +111,11 @@ class PantallaResumen(Pagina):
         estudiado, previsto = r.estudiado_min * 60, r.planificado_min * 60
         self.cifras["estudiado"].setText(minutos(estudiado))
         self.cifras["plan"].setText(minutos(previsto))
-        self.cifras["aprovechado"].setText(f"{round(100 * min(1, estudiado / previsto)) if previsto else 0} %")
+        parado = (r.perdido_min or 0) * 60 if r.tiempo_parado else 0
+        total = previsto + parado
+        aprovechado = (r.puntuacion if r.tiempo_parado and cuenta
+                       else round(100 * min(1, estudiado / total)) if total else 0)
+        self.cifras["aprovechado"].setText(f"{aprovechado} %")
         self.cifras["perdido"].setText("–" if r.perdido_min is None else minutos(r.perdido_min * 60))
         self.cifras["bloques"].setText(f"{r.bloques_completados}/{r.bloques_totales}")
         self.cifras["test"].setText(f"{r.test_aciertos}/{r.test_total}" if r.test_total else "–")
@@ -125,12 +129,16 @@ class PantallaResumen(Pagina):
                   else "El plan tenía")
         self.tu_tiempo.setText(
             f"{inicio}: {' y '.join(partes)}{' (los tests van aparte)' if r.con_test else ''}. "
-            "Al coger el móvil o ausentarte, el tiempo sigue corriendo, pero no cuenta como estudiado.")
+            + ("Al coger el móvil o ausentarte, el tiempo se para y la sesión se alarga."
+               if r.tiempo_parado else
+               "Al coger el móvil o ausentarte, el tiempo seguía corriendo, pero no contaba como estudiado.")
+            + (f" Por repetir pausas en un mismo bloque, se te quitaron {r.descanso_quitado_min} min "
+               "de descanso." if r.descanso_quitado_min else ""))
 
         bien, mejorar, desglose = r.bien, r.mejorar, r.desglose
         if not (bien or mejorar or desglose):  # sesión guardada antes de que se guardara todo
-            calculo = pc.calificar(pc.ResumenSesion(previsto, estudiado, r.pausas_movil, r.pausas_ausente,
-                                                    r.test_aciertos, r.test_total))
+            calculo = pc.calificar(pc.ResumenSesion(previsto, estudiado, parado, r.pausas_movil,
+                                                    r.pausas_ausente, r.test_aciertos, r.test_total))
             bien, mejorar = calculo.bien, calculo.mejorar
         if desglose and cuenta:
             self.desglose.setText(_lista(desglose) + f"\n\nMuy buena desde {pc.UMBRAL_MUY_BUENA}; mala por "

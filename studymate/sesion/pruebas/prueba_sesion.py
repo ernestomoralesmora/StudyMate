@@ -41,27 +41,40 @@ def prueba_controlador() -> None:
     ok(c.pausas_movil == 1 and c.pausas_ausente == 1, "cuenta 1 vez el móvil y 1 ausencia")
     c.actualizar(M_, 230, 330); c.actualizar(D_, 230, 333); c.actualizar(M_, 230, 336); c.actualizar(E_, 230, 340)
     ok(c.pausas_movil == 2, "si el móvil parpadea (sale y vuelve en segundos), cuenta una vez")
-    ok(round(c.restante_bloque_s) == 25 * 60 - 340, "lo que queda se cuenta con el reloj")
-    ok(c.estudiado_bloque_s == 230, "y lo estudiado de verdad es menos (las pausas no suman)")
-    cambio = c.actualizar(E_, 1400, 25 * 60)
-    ok(cambio and c.fase == Fase.TEST, "a los 25 min de reloj pasa al test, aunque se hayan estudiado menos")
-    ok(round(c.perdido_s) == 100, "tiempo perdido en pausas: 100 s")
+    ok(c.pausas_bloque == 3 and c.descanso_quitado_min == 2,
+       "desde la 2.ª pausa del bloque, cada una quita 1 min de descanso")
+    ok(c.minutos_descanso == 3, "el descanso de 5 min se queda en 3")
+    # El reloj del bloque estuvo parado 10 s al principio (aún no se había sentado)
+    # y 107 s con el móvil o fuera: han corrido 340 - 117 = 223 s.
+    ok(round(c.restante_bloque_s) == 25 * 60 - 223, "con el móvil o fuera, el tiempo del bloque se para")
+    ok(round(c.perdido_s) == 107, "rato parado: 107 s (el del principio no cuenta)")
+    c.actualizar(M_, 230, 400)
+    ok(c.parado, "mientras usa el móvil, el bloque está parado")
+    c.actualizar(E_, 230, 460)
+    ok(round(c.restante_bloque_s) == 25 * 60 - 283, "y al volver sigue donde lo dejó (60 s más de estudio)")
+    ok(c.pausas_movil == 3 and c.minutos_descanso == 2, "otra pausa: otro minuto menos de descanso")
+    cambio = c.actualizar(E_, 1500, 460 + 1500 - 283)
+    ok(cambio and c.fase == Fase.TEST, "a los 25 min de estudio pasa al test")
     c.actualizar(M_, 9999, 9999)
-    ok(c.pausas_movil == 2 and c.estudiado_s == 1400, "durante el test no cuenta nada")
+    ok(c.pausas_movil == 3 and c.estudiado_s == 1500, "durante el test no cuenta nada")
     c.terminar_test(4, 5)
-    ok(c.fase == Fase.DESCANSO, "después del test, descanso")
+    ok(c.fase == Fase.DESCANSO and c.descanso_quitado_total == 3, "después del test, descanso (3 min menos)")
     c.empezar_descanso(1000.0)
-    ok(c.restante_descanso(1060.0) == 4 * 60, "el descanso cuenta con el reloj")
+    ok(c.restante_descanso(1060.0) == 1 * 60, "el descanso, ya recortado, cuenta con el reloj")
     c.terminar_descanso()
-    ok(c.fase == Fase.ESTUDIO and c.indice == 1 and c.restante_bloque_s == 20 * 60, "bloque 2")
-    c.actualizar(E_, 1400, 5000)
-    c.actualizar(E_, 1400 + 20 * 60, 5000 + 20 * 60)
+    ok(c.fase == Fase.ESTUDIO and c.indice == 1 and c.restante_bloque_s == 20 * 60
+       and c.descanso_quitado_min == 0, "bloque 2 (el recorte empieza de cero)")
+    c.actualizar(E_, 1500, 5000)
+    c.actualizar(E_, 1500 + 20 * 60, 5000 + 20 * 60)
     c.terminar_test(5, 5)
     ok(c.fase == Fase.TERMINADA, "tras el último test no hay descanso: termina")
     r = c.resumen()
-    ok(r.planificado_s == 45 * 60 and r.estudiado_s == 2600 and r.test_aciertos == 9 and r.test_total == 10,
-       "resumen: 45 min previstos y 43:20 estudiados de verdad")
-    ok(pc.calificar(r).calificacion == pc.Calificacion.MUY_BUENA, "una sesión así es muy buena")
+    ok(r.planificado_s == 45 * 60 and r.estudiado_s == 2700 and round(r.pausado_s) == 167
+       and r.test_aciertos == 9 and r.test_total == 10,
+       "resumen: 45 min previstos, 45 estudiados y 2:47 con el tiempo parado")
+    nota = pc.calificar(r)
+    ok(nota.puntuacion == round(100 * 2700 / (2700 + 167)) and nota.calificacion == pc.Calificacion.MUY_BUENA,
+       f"nota = estudiado / (previsto + parado) = {nota.puntuacion}: muy buena")
     ok(c.bloques_completados == 2, "2 de 2 bloques completados")
 
     sin_test = ControladorSesion(plan_de_prueba(), con_test=False)
@@ -73,6 +86,8 @@ def prueba_controlador() -> None:
     antes.actualizar(E_, 0, 0)
     antes.actualizar(E_, 750, 750)
     antes.terminar_antes()
+    ok(pc.calificar(antes.resumen()).puntuacion == round(100 * 750 / 2700),
+       "terminar antes baja la nota: lo que no estudiaste cuenta")
     r = antes.resumen()
     ok(antes.terminada_antes and r.planificado_s == 45 * 60 and r.estudiado_s == 750,
        "terminar antes: la nota se calcula sobre todo el plan")

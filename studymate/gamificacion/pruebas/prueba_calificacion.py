@@ -24,6 +24,9 @@ def main() -> None:
     ocho = pc.calificar(pc.ResumenSesion(600, 480, pausas_movil=2))
     comprobar(ocho.puntuacion == 80 and "8:00 min de los 10:00 min" in ocho.desglose[0],
               f"10 min previstos y 8 estudiados: un 80 ({ocho.desglose[0]})")
+    parado = pc.calificar(pc.ResumenSesion(600, 600, pausado_s=120, pausas_movil=1))
+    comprobar(parado.puntuacion == 83 and "2:00 min con el tiempo parado" in parado.desglose[0],
+              f"10 min de estudio y 2 parado (móvil): 10 de 12, un 83 ({parado.desglose[0]})")
     corta = pc.calificar(pc.ResumenSesion(1800, 120))
     comprobar(not corta.cuenta, "una sesión de 2 minutos no se califica")
     con_test = pc.calificar(pc.ResumenSesion(3600, 2800, test_aciertos=5, test_total=5))

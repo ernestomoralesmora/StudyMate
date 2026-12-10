@@ -162,11 +162,28 @@ def main() -> None:
     comprobar([b.minutos_estudio for b in igual.bloques] == [b.minutos_estudio for b in anterior.bloques]
               and igual.avisos, "si el asistente no da uno válido, se queda el anterior con un aviso")
     a_mano = plan_basico(p)
-    a_mano.bloques[0].minutos_estudio = 5
-    comprobar(not ajustar_plan(a_mano, p), "a mano se puede estudiar menos de lo máximo")
+    a_mano.bloques[0].minutos_estudio = 2
+    a_mano.bloques[0].minutos_descanso = 1
+    comprobar(not ajustar_plan(a_mano, p), "a mano se pone el tiempo que se quiera (2 min y 1 de descanso)")
     a_mano.bloques[0].minutos_estudio = 60
-    comprobar(any("debe estar entre" in e for e in ajustar_plan(a_mano, p)),
+    comprobar(any("lo que aguantas concentrado" in e for e in ajustar_plan(a_mano, p)),
               "pero no pasar de lo que aguanta concentrado")
+    a_mano.bloques[0].minutos_estudio = 10
+    a_mano.bloques[0].minutos_descanso = p.tiempo_disponible_min
+    comprobar(any("tienes" in e for e in ajustar_plan(a_mano, p)), "ni del tiempo que tiene")
+    vacio = plan_basico(p)
+    n = len(vacio.bloques)
+    for b in vacio.bloques:
+        b.minutos_estudio = b.minutos_descanso = 0
+    vacio.bloques[0].minutos_estudio = 8
+    vacio.bloques[0].minutos_descanso = 4
+    comprobar(not ajustar_plan(vacio, p) and len(vacio.bloques) == 1 and vacio.bloques[0].minutos_descanso == 0,
+              f"los bloques que se dejan en 0 min se quitan ({n} → 1) y el último no tiene descanso")
+    todo_cero = plan_basico(p)
+    for b in todo_cero.bloques:
+        b.minutos_estudio = 0
+    comprobar(ajustar_plan(todo_cero, p) == ["Pon minutos de estudio al menos en un bloque."],
+              "con todo en 0, pide minutos")
 
     print("\nNo se repiten temas")
     p4 = perfil(tiempo_disponible_min=45, concentracion_min=10,

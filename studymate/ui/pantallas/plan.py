@@ -3,25 +3,40 @@
 Si no convence, el estudiante puede:
 - pedir OTRO plan al asistente, diciendo (si quiere) qué cambiar: «bloques más cortos»,
   «empieza por el tema 3»…;
-- editarlo manualmente: los minutos de estudio y de descanso de cada bloque y el orden de los
-  bloques. La aplicación comprueba que quepa en el tiempo disponible y que ningún bloque
-  pase de lo que aguanta concentrado;
+- editarlo manualmente: los minutos empiezan en 0 y el estudiante escribe los de estudio y
+  descanso de cada bloque (y cambia el orden). La aplicación solo comprueba que quepa en el
+  tiempo disponible y que ningún bloque pase de lo que aguanta concentrado;
 - o volver al cuestionario y cambiar sus respuestas.
 """
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
-from studymate.llm.plan import (MAX_DESCANSO, MIN_DESCANSO, MIN_ESTUDIO, Bloque, Plan, ajustar_plan,
-                                duracion_maxima_bloque)
+from studymate.llm.plan import Bloque, Plan, ajustar_plan, duracion_maxima_bloque
 
-from ..comun import Pagina, SelectorMinutos, boton, etiqueta, tarjeta
+from .. import estilo
+from ..comun import Pagina, boton, etiqueta, tarjeta
 from ..companero import Companero
 
 
-def _opciones(minimo: int, maximo: int, paso: int = 5) -> list[int]:
-    opciones = sorted({minimo, maximo, *range(paso * ((minimo + paso - 1) // paso), maximo + 1, paso)})
-    return [o for o in opciones if minimo <= o <= maximo]
+class CampoMinutos(QLineEdit):
+    """Minutos escritos con el teclado (solo cifras, de 0 a 999)."""
+
+    def __init__(self, valor: int, nombre: str):
+        super().__init__(str(valor))
+        self.setValidator(QIntValidator(0, 999, self))
+        self.setAlignment(Qt.AlignCenter)
+        self.setFixedWidth(80)
+        self.setAccessibleName(nombre)
+        self.setToolTip("Escribe los minutos")
+
+    def value(self) -> int:
+        texto = self.text().strip()
+        return int(texto) if texto.isdigit() else 0
+
+    def marcar_error(self, error: bool) -> None:
+        self.setStyleSheet(f"border: 2px solid {estilo.MOVIL};" if error else "")
 
 
 class PantallaPlan(Pagina):
@@ -141,7 +156,9 @@ class PantallaPlan(Pagina):
         if self.plan is None:
             return
         if not self.editando:
-            self._borrador = [Bloque(**vars(b)) for b in self.plan.bloques]
+            # Se parte de 0 minutos: el estudiante reparte su tiempo como quiera.
+            self._borrador = [Bloque(**{**vars(b), "minutos_estudio": 0, "minutos_descanso": 0})
+                              for b in self.plan.bloques]
             self._editar()
             return
         # «Guardar cambios»: se aplica si cumple los límites
@@ -160,32 +177,32 @@ class PantallaPlan(Pagina):
         self.titulo.setText("Edita tu plan")
         perfil = self.ventana.perfil
         maximo = duracion_maxima_bloque(perfil)
-        self.subtitulo.setText(f"Cambia los minutos o el orden de los bloques. Cada bloque, de "
-                               f"{MIN_ESTUDIO} a {maximo} min (lo que aguantas concentrado).")
+        self.subtitulo.setText(f"Escribe los minutos de cada bloque (empiezan en 0). Cada bloque, como mucho "
+                               f"{maximo} min de estudio (lo que aguantas concentrado), y todo junto, "
+                               f"como mucho {perfil.tiempo_disponible_min} min. Los bloques que dejes en "
+                               "0 min no se estudian.")
         n = len(self._borrador)
+        self._campos_estudio = []
         for i, b in enumerate(self._borrador):
             nombre = etiqueta(f"Bloque {i + 1} · {b.tema}", "etiqueta_campo", ajustar=True)
             nombre.setMinimumHeight(nombre.sizeHint().height())
             nombre.setTextFormat(Qt.PlainText)
-            estudio = SelectorMinutos(_opciones(MIN_ESTUDIO, maximo), MIN_ESTUDIO, maximo)
-            estudio.setValue(b.minutos_estudio)
-            estudio.setAccessibleName(f"Minutos de estudio del bloque {i + 1}")
-            estudio.setMinimumWidth(130)  # que no se corte el número
-            estudio.currentTextChanged.connect(lambda _t, i=i, s=estudio: self._cambio(i, "estudio", s))
+            estudio = CampoMinutos(b.minutos_estudio, f"Minutos de estudio del bloque {i + 1}")
+            estudio.textChanged.connect(lambda _t, i=i, c=estudio: self._cambio(i, "estudio", c))
+            self._campos_estudio.append(estudio)
             fila = QHBoxLayout()
             fila.setSpacing(10)
             fila.setContentsMargins(0, 4, 0, 0)
             fila.addWidget(etiqueta("Estudio:", None, ajustar=False))
             fila.addWidget(estudio)
+            fila.addWidget(etiqueta("min", None, ajustar=False))
             if i < n - 1:
-                descanso = SelectorMinutos(_opciones(MIN_DESCANSO, MAX_DESCANSO), MIN_DESCANSO, MAX_DESCANSO)
-                descanso.setValue(max(MIN_DESCANSO, b.minutos_descanso))
-                descanso.setAccessibleName(f"Minutos de descanso después del bloque {i + 1}")
-                descanso.setMinimumWidth(130)
-                descanso.currentTextChanged.connect(lambda _t, i=i, s=descanso: self._cambio(i, "descanso", s))
+                descanso = CampoMinutos(b.minutos_descanso, f"Minutos de descanso después del bloque {i + 1}")
+                descanso.textChanged.connect(lambda _t, i=i, c=descanso: self._cambio(i, "descanso", c))
                 fila.addSpacing(16)
                 fila.addWidget(etiqueta("Descanso después:", None, ajustar=False))
                 fila.addWidget(descanso)
+                fila.addWidget(etiqueta("min", None, ajustar=False))
             fila.addStretch()
             subir = boton("↑ Subir", None, lambda _=False, i=i: self._mover(i, -1))
             bajar = boton("↓ Bajar", None, lambda _=False, i=i: self._mover(i, 1))
@@ -205,11 +222,11 @@ class PantallaPlan(Pagina):
         self.empezar.setEnabled(False)  # primero «Guardar cambios», para comprobar el plan
         self._recalcular()
 
-    def _cambio(self, i: int, que: str, selector) -> None:
+    def _cambio(self, i: int, que: str, campo) -> None:
         if que == "estudio":
-            self._borrador[i].minutos_estudio = selector.value()
+            self._borrador[i].minutos_estudio = campo.value()
         else:
-            self._borrador[i].minutos_descanso = selector.value()
+            self._borrador[i].minutos_descanso = campo.value()
         self._recalcular()
 
     def _mover(self, i: int, paso: int) -> None:
@@ -229,10 +246,18 @@ class PantallaPlan(Pagina):
         estudio = sum(b.minutos_estudio for b in self._borrador)
         descansos = sum(b.minutos_descanso for b in self._borrador[:n - 1])
         total = estudio + descansos
-        cabe = total <= perfil.tiempo_disponible_min
+        maximo = duracion_maxima_bloque(perfil)
+        libres = perfil.tiempo_disponible_min - total
         self.total.setText(f"Total: {total} de {perfil.tiempo_disponible_min} min  ·  {estudio} de estudio"
-                           f" y {descansos} de descanso")
-        self.error_ajuste.setText("" if cabe else
-                                  f"Te pasas {total - perfil.tiempo_disponible_min} min de tu tiempo: "
-                                  "quita minutos a algún bloque o descanso.")
-        self.ajustar.setEnabled(cabe)
+                           f" y {descansos} de descanso"
+                           + (f"  ·  te quedan {libres} min por repartir" if libres > 0 else ""))
+        errores = []
+        for i, (b, campo) in enumerate(zip(self._borrador, self._campos_estudio), start=1):
+            largo = b.minutos_estudio > maximo
+            campo.marcar_error(largo)
+            if largo:
+                errores.append(f"El bloque {i} pasa de {maximo} min (lo que aguantas concentrado).")
+        if libres < 0:
+            errores.append(f"Te pasas {-libres} min de tu tiempo: quita minutos a algún bloque o descanso.")
+        self.error_ajuste.setText("  ".join(errores))
+        self.ajustar.setEnabled(not errores and estudio > 0)

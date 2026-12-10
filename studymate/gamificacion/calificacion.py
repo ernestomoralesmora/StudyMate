@@ -1,6 +1,6 @@
 """Calificar una sesión terminada: nota de 0 a 100, de dónde sale y autocrítica.
 
-La nota es el porcentaje del estudio previsto que se ha estudiado de verdad. Sale
+La nota es qué parte del tiempo de la sesión has estado estudiando de verdad. Sale
 en el resumen de la sesión y en el historial. Los animales del zoo no cambian con
 ella, sino con los tests (ver zoo.py). No depende de la interfaz.
 """
@@ -15,9 +15,10 @@ CARPETA_DATOS = Path(__file__).resolve().parent.parent / "data"
 MIN_ESTUDIO_PARA_CONTAR_S = 5 * 60   # una sesión más corta no se califica
 UMBRAL_MUY_BUENA = 80                # puntuación ≥ 80 → muy buena
 UMBRAL_MALA = 50                     # puntuación < 50 → mala
-# Puntuación (de 0 a 100): el porcentaje del estudio previsto que se ha estudiado de
-# verdad. Si tenías 10 min y has estudiado 8, un 80. El móvil y las ausencias ya bajan
-# la nota porque ese rato no cuenta como estudiado; el test no influye (cambia el zoo).
+# Puntuación (de 0 a 100): estudiado / (previsto + rato parado). Con el móvil o fuera,
+# el tiempo se para y la sesión se alarga: si tenías 10 min y el tiempo estuvo parado
+# 2 min, has estudiado 10 de 12, un 83. Si terminas antes, lo que no estudiaste
+# también baja la nota. El test no influye (cambia el zoo).
 
 
 class Calificacion(str, Enum):
@@ -31,6 +32,7 @@ class ResumenSesion:
     """Lo que hace falta saber de una sesión terminada para calificarla."""
     planificado_s: float           # tiempo de estudio previsto en el plan
     estudiado_s: float             # tiempo contado por el temporizador
+    pausado_s: float = 0.0         # rato con el tiempo parado (móvil o ausencia)
     pausas_movil: int = 0          # veces que pasó a USANDO_MOVIL
     pausas_ausente: int = 0        # veces que pasó a AUSENTE
     test_aciertos: int | None = None
@@ -56,14 +58,20 @@ def calificar(resumen: ResumenSesion) -> ResultadoCalificacion:
             ["La sesión ha sido muy corta: no se califica."], cuenta=False,
         )
     previsto = max(resumen.planificado_s, resumen.estudiado_s, 1.0)
-    aprovechamiento = min(1.0, resumen.estudiado_s / previsto)
+    pausado = max(0.0, resumen.pausado_s)
+    total = previsto + pausado
+    aprovechamiento = min(1.0, resumen.estudiado_s / total)
     pct = round(aprovechamiento * 100)
     puntos = pct
-    desglose = [f"Has estudiado {_min(resumen.estudiado_s)} de los {_min(previsto)} previstos: "
-                f"{pct} de 100"]
-    motivos = [f"Has estudiado el {pct} % del tiempo previsto."]
-    if resumen.pausas_movil or resumen.pausas_ausente:
-        desglose.append("El rato con el móvil o fuera no cuenta como estudiado: por eso baja.")
+    if pausado >= 1:
+        desglose = [f"Has estudiado {_min(resumen.estudiado_s)} de {_min(total)} "
+                    f"({_min(previsto)} previstos + {_min(pausado)} con el tiempo parado): "
+                    f"{pct} de 100",
+                    "Con el móvil o fuera de la mesa el tiempo se para y la sesión se alarga: por eso baja."]
+    else:
+        desglose = [f"Has estudiado {_min(resumen.estudiado_s)} de los {_min(previsto)} previstos: "
+                    f"{pct} de 100"]
+    motivos = [f"Has aprovechado el {pct} % del tiempo de la sesión."]
     if resumen.test_total:
         motivos.append(f"Test: {resumen.test_aciertos}/{resumen.test_total} aciertos.")
     puntos = int(round(max(0, min(100, puntos))))
@@ -97,7 +105,7 @@ def _autocritica(r: ResumenSesion, aprovechamiento: float) -> tuple[list[str], l
     elif aprovechamiento >= 0.9:
         bien.append(f"He aprovechado casi todo el tiempo ({pct} %).")
     elif aprovechamiento < 0.75:
-        mejorar.append(f"Solo he estudiado el {pct} % del tiempo previsto. "
+        mejorar.append(f"Solo he aprovechado el {pct} % del tiempo de la sesión. "
                        "Quizá los bloques eran demasiado largos: probaré con bloques más cortos.")
     if r.pausas_movil == 0:
         bien.append("No he cogido el móvil en toda la sesión.")

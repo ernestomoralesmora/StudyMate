@@ -46,8 +46,9 @@ Recorrido:
 3. **Zoo:** un recinto pequeño por asignatura con su avance.
 4. **Nueva sesión:** se elige el animal de la asignatura → **cuestionario de esa asignatura**
    (sus temas, que se pueden ampliar; se proponen las respuestas de su última sesión) →
-   **plan** (si no convence: «Pedir otro plan», diciendo qué cambiar, o «Editar manualmente» los
-   minutos y el orden de los bloques) → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
+   **plan** (si no convence: «Pedir otro plan», diciendo qué cambiar, o «Editar manualmente»:
+   los minutos empiezan en 0 y se escriben los de cada bloque y descanso, sin pasar de lo que
+   aguantas concentrado ni de tu tiempo; también se cambia el orden) → **preparación** sin cuenta atrás (dejar el móvil en el soporte y pulsar «Empezar la sesión») → **sesión** por bloques (estudio →
    test → descanso) → **resumen** (nota, autocrítica y su recinto) → vuelta al zoo.
 
 5. **Hacer un test** (botón de cada asignatura): se eligen sus apuntes y el número de preguntas
@@ -58,8 +59,12 @@ Cada asignatura es independiente: sus temas, sus sesiones, su avance y sus anima
 cambian con sus propias sesiones. El **historial** se puede ver por asignatura, y con doble clic
 (o Enter) en una sesión se abre entera, con la misma pantalla del resumen del final.
 
-- En la sesión, el tiempo del bloque solo avanza mientras estudias. Si hay una duda,
+- En la sesión, el tiempo del bloque **se para** mientras usas el móvil o no estás, y suena un
+  **pitido** al detectarlo (agudo con el móvil, más grave al irte). Desde la 2.ª vez en un mismo
+  bloque, cada pausa **quita 1 min del descanso** siguiente (mínimo 1 min). Si hay una duda,
   aparece una pregunta abajo: botones o teclas **S** / **N**.
+- **Modo presentación** (interruptor en el panel del zoo): cada recinto muestra botones «+» y
+  «−» para añadir o quitar animales sin hacer tests, para enseñar cómo cambia el zoo.
 - El test se responde con el ratón o con **A**, **B** y **C**; **Enter** pasa a la siguiente.
 - **Minimizar durante la sesión:** StudyMate se puede minimizar o dejar detrás de otras ventanas
   (se estudie con apuntes, tablet u ordenador) y sigue contando con las mismas reglas (móvil,
@@ -279,15 +284,14 @@ del final de un bloque como el que se hace con «Hacer un test» (nota sobre 10)
 | Menos de 5 (suspenso) | se va un animal: −10 % (con 0 %, el recinto se queda vacío y gris) |
 
 La nota y el cambio se ven al acabar el test. Las sesiones no cambian los animales, pero
-se califican y se guardan en el avance de cada asignatura. Cada bloque de estudio dura sus
-minutos en el reloj (se respeta el tiempo que dijiste que tenías), pero solo cuenta como
-estudiado el rato en que estás estudiando de verdad. La nota de la sesión (de 0 a 100) es el
-**porcentaje del estudio previsto que has estudiado de verdad**: si tenías 10 min y has estudiado
-8, un 80. Coger el móvil o ausentarte la baja porque ese rato no cuenta; el test no influye en
-esta nota (cambia el zoo).
+se califican y se guardan en el avance de cada asignatura. Con el móvil o fuera de la mesa, el
+tiempo del bloque se para y la sesión se alarga. La nota de la sesión (de 0 a 100) es
+**estudiado / (previsto + tiempo parado)**: si tenías 10 min y el tiempo estuvo parado 2, has
+estudiado 10 de 12, un 83. Si terminas antes, lo que no estudiaste también la baja; el test
+no influye en esta nota (cambia el zoo).
 
 Muy buena desde 80 y mala por debajo de 50. Las sesiones de menos de 5 minutos no cuentan.
-Al acabar, el resumen muestra el estudio previsto, el estudiado de verdad, el tiempo perdido
+Al acabar, el resumen muestra el estudio previsto, el estudiado de verdad, el tiempo parado
 en pausas, de dónde sale la nota y una **autocrítica** en primera persona.
 
 Al acabar el estudio de cada bloque sale una pantalla de paso («¡Se acabó el tiempo de
@@ -336,7 +340,7 @@ studymate/
 │   ├── historial.py     # historial de sesiones y estadísticas
 │   └── pruebas/
 ├── gamificacion/
-│   ├── calificacion.py  # nota de la sesión (% del estudio previsto) y autocrítica
+│   ├── calificacion.py  # nota de la sesión (estudiado / previsto + parado) y autocrítica
 │   ├── zoo.py           # un recinto por asignatura con su animal (10 a elegir) (RF17)
 │   ├── escena_zoo.py    # qué se dibuja en los recintos (Python puro, también a SVG)
 │   └── pruebas/

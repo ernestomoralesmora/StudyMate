@@ -416,8 +416,8 @@ class VentanaPrincipal(QMainWindow):
         recinto = zoo.recinto(asignatura)
         registro = RegistroSesion(
             temas=[b.tema for b in self.plan.bloques],
-            planificado_min=round(resumen.planificado_s / 60, 1),
-            estudiado_min=round(resumen.estudiado_s / 60, 1),
+            planificado_min=round(resumen.planificado_s / 60, 2),
+            estudiado_min=round(resumen.estudiado_s / 60, 2),
             pausas_movil=c.pausas_movil,
             pausas_ausente=c.pausas_ausente,
             calificacion=resultado.calificacion.value if resultado.cuenta else "corta",
@@ -431,7 +431,9 @@ class VentanaPrincipal(QMainWindow):
             tiempo_disponible_min=self.perfil.tiempo_disponible_min,
             descanso_min=sum(b.minutos_descanso for b in self.plan.bloques),
             con_test=self.perfil.con_test,
-            perdido_min=round(c.perdido_s / 60, 2),
+            perdido_min=round(resumen.pausado_s / 60, 2),
+            tiempo_parado=True,
+            descanso_quitado_min=c.descanso_quitado_total,
             terminada_antes=c.terminada_antes,
             desglose=resultado.desglose,
             bien=resultado.bien,

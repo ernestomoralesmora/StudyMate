@@ -6,6 +6,7 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout
 
+from .. import estilo
 from ..comun import Pagina, boton, etiqueta, minutos, tarjeta
 from ..companero import Companero
 
@@ -31,8 +32,10 @@ class PantallaDescanso(Pagina):
         self.siguiente = etiqueta("", "nota")
         self.siguiente.setAlignment(Qt.AlignCenter)
         self.siguiente.setTextFormat(Qt.PlainText)
-        caja = tarjeta(self.companero, etiqueta("DESCANSO", "seccion"), self.cuenta, self.consejo,
-                       self.siguiente, espacio=12, margen=28)
+        self.recorte = etiqueta("", "nota", ajustar=True)
+        self.recorte.setAlignment(Qt.AlignCenter)
+        caja = tarjeta(self.companero, etiqueta("DESCANSO", "seccion"), self.cuenta, self.recorte,
+                       self.consejo, self.siguiente, espacio=12, margen=28)
 
         centro = QHBoxLayout()
         centro.addStretch()
@@ -57,6 +60,12 @@ class PantallaDescanso(Pagina):
         self.consejo.setText(random.choice(CONSEJOS))
         siguiente = c.plan.bloques[c.indice + 1] if c.indice + 1 < c.numero_bloques else None
         self.siguiente.setText(f"Después: bloque {c.indice + 2} · {siguiente.tema}" if siguiente else "")
+        quitado = c.bloque.minutos_descanso - c.minutos_descanso
+        self.recorte.setVisible(quitado > 0)
+        if quitado > 0:
+            self.recorte.setText(f"Tenías {c.bloque.minutos_descanso} min, pero te he quitado {quitado} "
+                                 f"por parar {c.pausas_bloque} veces en el bloque (móvil o fuera).")
+            self.recorte.setStyleSheet(f"color: {estilo.MOVIL};")
         self.continuar.setFocus()
 
     def con_instantanea(self, _inst) -> None:

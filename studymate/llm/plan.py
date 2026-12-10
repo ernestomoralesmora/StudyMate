@@ -498,10 +498,27 @@ def _mismo_plan(anterior: Plan, aviso: str) -> Plan:
 
 
 def ajustar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
-    """Comprueba un plan cambiado a mano: los mismos límites, sin exigir el máximo de estudio."""
-    if plan.bloques:
-        plan.bloques[-1].minutos_descanso = 0  # tras el último bloque no hay descanso
-    return validar_plan(plan, perfil, exigir_optimo=False, permitir_repetir=True)
+    """Comprueba un plan editado a mano. Solo hay dos límites: ningún bloque pasa de lo
+    que aguantas concentrado y el total (estudio + descansos) cabe en tu tiempo.
+
+    Los minutos los pone el estudiante como quiera (desde 1). Los bloques que deja en
+    0 min de estudio se quitan, y tras el último bloque no hay descanso.
+    """
+    plan.bloques = [b for b in plan.bloques if b.minutos_estudio > 0]
+    if not plan.bloques:
+        return ["Pon minutos de estudio al menos en un bloque."]
+    plan.bloques[-1].minutos_descanso = 0
+    errores = []
+    maximo = duracion_maxima_bloque(perfil)
+    for i, b in enumerate(plan.bloques, start=1):
+        if b.minutos_estudio > maximo:
+            errores.append(f"Bloque {i}: {b.minutos_estudio} min de estudio; como mucho {maximo} "
+                           "(lo que aguantas concentrado).")
+        if b.minutos_descanso < 0:
+            errores.append(f"Bloque {i}: el descanso no puede ser negativo.")
+    if plan.total > perfil.tiempo_disponible_min:
+        errores.append(f"El plan dura {plan.total} min y tienes {perfil.tiempo_disponible_min}.")
+    return errores
 
 
 def describir_plan(plan: Plan) -> str:

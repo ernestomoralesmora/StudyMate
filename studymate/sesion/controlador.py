@@ -3,15 +3,17 @@
 Sigue el plan bloque a bloque: ESTUDIO -> TEST (si lo quiere) -> DESCANSO
 (menos tras el último bloque) -> siguiente bloque ... -> TERMINADA.
 
-Un bloque de estudio dura sus minutos en el RELOJ, para respetar el tiempo que el
-estudiante dijo que tenía. Mientras, el temporizador de la cámara solo cuenta lo
-que estudia de verdad: si coge el móvil o se va, ese rato no suma. Así el resumen
-compara el estudio previsto con el estudiado de verdad (antes el bloque se
-alargaba hasta completar el estudio, y los dos tiempos salían siempre iguales).
+El reloj del bloque se PARA mientras el estudiante usa el móvil o no está (como
+pidió el profesor): un bloque de 10 min son 10 min de estudio, aunque la sesión
+dure más. El rato parado se guarda y baja la nota (ver calificacion.py).
 
-También cuenta las veces que se coge el móvil o se ausenta (para calificar la
-sesión). Si el estado parpadea (sale y vuelve en pocos segundos), cuenta una vez. Es lógica pura: la interfaz le pasa el estado y el tiempo
-estudiado que da MotorDeteccion y pregunta qué mostrar.
+También cuenta las veces que se coge el móvil o se ausenta. Si el estado parpadea
+(sale y vuelve en pocos segundos), cuenta una vez. Desde la segunda vez en un
+mismo bloque, cada vez quita REDUCCION_DESCANSO_MIN minutos del descanso que viene
+después (sin bajar de MIN_DESCANSO_TRAS_REDUCIR_MIN).
+
+Es lógica pura: la interfaz le pasa el estado y el tiempo estudiado que da
+MotorDeteccion y pregunta qué mostrar.
 """
 
 from dataclasses import dataclass, field
@@ -20,10 +22,19 @@ from enum import Enum
 # Una vuelta al mismo motivo de pausa (móvil o ausencia) en menos de esto es la misma
 # vez: la detección puede pasar un momento por «Dudoso» o «Estudiando» y volver.
 MISMA_PAUSA_S = 10.0
+# Por reincidir: desde la 2.ª pausa (móvil o ausencia) de un bloque, cada una quita
+# este tiempo del descanso que viene después, sin dejarlo por debajo del mínimo.
+PAUSAS_SIN_CASTIGO = 1
+REDUCCION_DESCANSO_MIN = 1
+MIN_DESCANSO_TRAS_REDUCIR_MIN = 1
+# Estados en los que se para el reloj del bloque.
 
 from studymate.gamificacion.calificacion import ResumenSesion
 from studymate.llm.plan import Bloque, Plan
 from studymate.vision.estados import Estado
+
+# Estados en los que se para el reloj del bloque.
+ESTADOS_PAUSA = (Estado.USANDO_MOVIL, Estado.AUSENTE)
 
 
 class Fase(str, Enum):
@@ -50,9 +61,14 @@ class ControladorSesion:
     test_total: int = 0
     terminada_antes: bool = False
     estudiado_por_bloque: list[float] = field(default_factory=list)
-    bloques_terminados: int = 0     # bloques cuyo tiempo de estudio se ha cumplido en el reloj
+    bloques_terminados: int = 0     # bloques cuyo tiempo se ha cumplido
+    pausado_s: float = 0.0          # rato total con el reloj parado (móvil o ausencia)
+    pausas_bloque: int = 0          # pausas en el bloque actual (para el descanso)
+    descanso_quitado_min: int = 0   # minutos quitados al próximo descanso por reincidir
+    descanso_quitado_total: int = 0  # minutos quitados en toda la sesión
     _inicio_bloque_s: float = 0.0
     _reloj_bloque: float | None = None   # cuándo empezó el bloque (reloj)
+    _pausado_bloque_s: float = 0.0       # rato parado dentro del bloque actual
     _ahora: float = 0.0
     _fin_pausa: dict = field(default_factory=dict)  # estado -> cuándo se salió de él por última vez
     _estado_anterior: Estado | None = None
@@ -82,8 +98,20 @@ class ControladorSesion:
 
     @property
     def transcurrido_bloque_s(self) -> float:
-        """Tiempo de reloj del bloque (estudiando o no)."""
-        return 0.0 if self._reloj_bloque is None else max(0.0, self._ahora - self._reloj_bloque)
+        """Tiempo del bloque que ha corrido (sin contar el rato parado)."""
+        if self._reloj_bloque is None:
+            return 0.0
+        return max(0.0, self._ahora - self._reloj_bloque - self._pausado_bloque_s)
+
+    @property
+    def ha_empezado(self) -> bool:
+        """True cuando ya se le ha visto estudiar (antes, una ausencia no cuenta)."""
+        return self._ha_estudiado
+
+    @property
+    def parado(self) -> bool:
+        """True si el reloj del bloque está parado (móvil o ausencia)."""
+        return self.fase == Fase.ESTUDIO and self._estado_anterior in ESTADOS_PAUSA
 
     @property
     def restante_bloque_s(self) -> float:
@@ -101,8 +129,16 @@ class ControladorSesion:
     def toca_test(self) -> bool:
         return self.con_test  # el test va aparte del tiempo del plan
 
+    @property
+    def minutos_descanso(self) -> int:
+        """Descanso que toca tras este bloque, ya con lo quitado por reincidir."""
+        previsto = self.bloque.minutos_descanso
+        if previsto <= 0:
+            return 0
+        return max(min(previsto, MIN_DESCANSO_TRAS_REDUCIR_MIN), previsto - self.descanso_quitado_min)
+
     def duracion_descanso_s(self) -> float:
-        return self.bloque.minutos_descanso * self.segundos_por_minuto
+        return self.minutos_descanso * self.segundos_por_minuto
 
     def restante_descanso(self, ahora: float) -> float:
         if self._inicio_descanso is None:
@@ -115,10 +151,16 @@ class ControladorSesion:
         True si cambia la fase."""
         if self.fase != Fase.ESTUDIO:
             return False
-        self._ahora = ahora
+        anterior_ahora, self._ahora = self._ahora, ahora
         if self._reloj_bloque is None:
             self._reloj_bloque = ahora
             self._inicio_bloque_s = estudiado_total_s
+        elif self._estado_anterior in ESTADOS_PAUSA:
+            # Desde la última actualización el reloj ha estado parado.
+            dt = max(0.0, ahora - anterior_ahora)
+            self._pausado_bloque_s += dt
+            if self._ha_estudiado:
+                self.pausado_s += dt
         self._contar_pausa(estado)
         self.estudiado_s = estudiado_total_s
         if self.transcurrido_bloque_s >= self.objetivo_bloque_s:
@@ -142,6 +184,9 @@ class ControladorSesion:
                 self.pausas_movil += 1
             else:
                 self.pausas_ausente += 1
+            self.pausas_bloque += 1
+            if self.pausas_bloque > PAUSAS_SIN_CASTIGO and not self.es_ultimo_bloque:
+                self.descanso_quitado_min += REDUCCION_DESCANSO_MIN
 
     def _fin_estudio_bloque(self) -> None:
         self.estudiado_por_bloque.append(self.estudiado_bloque_s)
@@ -163,7 +208,8 @@ class ControladorSesion:
     def _tras_test(self) -> None:
         if self.es_ultimo_bloque:
             self.fase = Fase.TERMINADA
-        elif self.bloque.minutos_descanso > 0:
+        elif self.minutos_descanso > 0:
+            self.descanso_quitado_total += self.bloque.minutos_descanso - self.minutos_descanso
             self.fase = Fase.DESCANSO
             self._inicio_descanso = None
         else:
@@ -181,6 +227,9 @@ class ControladorSesion:
         self.indice += 1
         self._inicio_bloque_s = self.estudiado_s
         self._reloj_bloque = None  # empieza a contar con la primera actualización
+        self._pausado_bloque_s = 0.0
+        self.pausas_bloque = 0
+        self.descanso_quitado_min = 0
         self._inicio_descanso = None
         self.fase = Fase.ESTUDIO
 
@@ -198,13 +247,8 @@ class ControladorSesion:
 
     @property
     def perdido_s(self) -> float:
-        """Tiempo de estudio previsto que se ha ido en pausas (móvil, ausencias, dudas)."""
-        transcurrido = sum(self.plan.bloques[i].minutos_estudio * self.segundos_por_minuto
-                           for i in range(self.bloques_terminados))
-        if self.fase == Fase.ESTUDIO or (self.terminada_antes and
-                                         len(self.estudiado_por_bloque) > self.bloques_terminados):
-            transcurrido += min(self.transcurrido_bloque_s, self.objetivo_bloque_s)
-        return max(0.0, transcurrido - self.estudiado_s)
+        """Rato con el tiempo parado: con el móvil o fuera de la mesa."""
+        return self.pausado_s
 
     def resumen(self) -> ResumenSesion:
         """Lo que hace falta para calificar la sesión (en segundos "reales"
@@ -213,6 +257,7 @@ class ControladorSesion:
         return ResumenSesion(
             planificado_s=self.planificado_s * escala,
             estudiado_s=self.estudiado_s * escala,
+            pausado_s=self.pausado_s * escala,
             pausas_movil=self.pausas_movil,
             pausas_ausente=self.pausas_ausente,
             test_aciertos=self.test_aciertos if self.test_total else None,

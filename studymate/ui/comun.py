@@ -1,5 +1,8 @@
 """Piezas comunes de la interfaz: tarjetas, textos, botones e hilos de trabajo."""
 
+import sys
+import threading
+
 import cv2
 from PySide6.QtCore import QRectF, QRegularExpression, QSize, QThread, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegularExpressionValidator
@@ -247,3 +250,24 @@ def preguntar(padre, titulo: str, texto: str, si: str = "Sí", no: str = "No") -
     caja.setEscapeButton(boton_no)
     caja.exec()
     return caja.clickedButton() is boton_si
+
+
+def pitar(frecuencia: int = 880, duracion_ms: int = 350, veces: int = 2) -> None:
+    """Pitido que se oye bien (en Windows, con winsound; si no, el de Qt).
+
+    Va en un hilo aparte para no parar la interfaz mientras suena.
+    """
+    if sys.platform != "win32":
+        from PySide6.QtWidgets import QApplication
+        QApplication.beep()
+        return
+
+    def sonar():
+        import winsound
+        try:
+            for _ in range(veces):
+                winsound.Beep(frecuencia, duracion_ms)
+        except RuntimeError:
+            winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+
+    threading.Thread(target=sonar, daemon=True).start()

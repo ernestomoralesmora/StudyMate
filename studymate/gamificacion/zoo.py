@@ -43,6 +43,18 @@ class Animal:
     suelo: str
     nada: bool = False        # los que nadan se reparten a media altura
 
+    @property
+    def femenino(self) -> bool:
+        return self.nombre.lower().endswith("a")   # jirafa, tortuga, rana
+
+    def con_un(self) -> str:
+        """«un león» / «una jirafa»."""
+        return f"{'una' if self.femenino else 'un'} {self.nombre.lower()}"
+
+    def con_otro(self) -> str:
+        """«otro león» / «otra jirafa»."""
+        return f"{'otra' if self.femenino else 'otro'} {self.nombre.lower()}"
+
 
 # Los 10 animales que se pueden elegir (uno por asignatura).
 ANIMALES: dict[str, Animal] = {
@@ -207,14 +219,13 @@ def aplicar_test(zoo: Zoo, asignatura: str, aciertos: int, total: int,
         return ["Test sin responder: el zoo no cambia."]
     nota = nota_test(aciertos, total)
     res = resultado_test(nota)
-    animal = r.animal.nombre.lower()
     texto_nota = f"{nota:g}".replace(".", ",")
     cambios = []
     if res == "bien":
         r.racha_buenas += 1
         if r.animales < MAX_ANIMALES:
             r.animales += 1
-            cambios.append(f"Un {texto_nota}: ¡ha llegado otro {animal}! "
+            cambios.append(f"Un {texto_nota}: ¡ha llegado {r.animal.con_otro()}! "
                            f"{r.asignatura} sube al {r.salud} %.")
         else:
             cambios.append(f"Un {texto_nota}: el recinto de {r.asignatura} ya está completo, al 100 %.")
@@ -222,17 +233,35 @@ def aplicar_test(zoo: Zoo, asignatura: str, aciertos: int, total: int,
         r.racha_buenas = 0
         if r.animales:
             r.animales -= 1
-            cambios.append(f"Un {texto_nota}: se ha ido un {animal}. {r.asignatura} baja al {r.salud} %.")
+            cambios.append(f"Un {texto_nota}: se ha ido {r.animal.con_un()}. {r.asignatura} baja al {r.salud} %.")
         else:
             cambios.append(f"Un {texto_nota}: el recinto de {r.asignatura} sigue vacío, al 0 %.")
     else:
         r.racha_buenas = 0
         cambios.append(f"Un {texto_nota}: el recinto de {r.asignatura} se queda igual, al {r.salud} %. "
-                       f"Con un {NOTA_BIEN} o más llegaría otro {animal}.")
+                       f"Con un {NOTA_BIEN} o más llegaría {r.animal.con_otro()}.")
     r.tests.append({"fecha": (fecha or datetime.now()).isoformat(timespec="minutes"),
                     "aciertos": aciertos, "total": total, "nota": nota, "resultado": res})
     r.tests = r.tests[-MAX_HISTORIAL:]
     return cambios
+
+
+def cambiar_animales(zoo: Zoo, asignatura: str, cambio: int) -> str:
+    """Modo presentación: suma o resta animales a mano, sin hacer un test.
+
+    Sirve para enseñar cómo crece o se vacía un recinto. No toca la racha ni los tests.
+    """
+    r = zoo.recinto(asignatura)
+    if r is None:
+        return f"{asignatura} no tiene recinto."
+    antes = r.animales
+    r.animales = max(0, min(MAX_ANIMALES, r.animales + cambio))
+    if r.animales == antes:
+        return (f"El recinto de {r.asignatura} ya está completo." if cambio > 0
+                else f"El recinto de {r.asignatura} ya está vacío.")
+    if r.animales > antes:
+        return f"¡Ha llegado {r.animal.con_otro()}! {r.asignatura} sube al {r.salud} %."
+    return f"Se ha ido {r.animal.con_un()}. {r.asignatura} baja al {r.salud} %."
 
 
 def aplicar_sesion(zoo: Zoo, asignatura: str, resultado: ResultadoCalificacion,
