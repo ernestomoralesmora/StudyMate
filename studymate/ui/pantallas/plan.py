@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
-from studymate.llm.plan import Bloque, Plan, ajustar_plan, duracion_maxima_bloque
+from studymate.llm.plan import Bloque, Plan, ajustar_plan, maximo_a_mano
 
 from .. import estilo
 from ..comun import Pagina, boton, etiqueta, tarjeta
@@ -176,7 +176,7 @@ class PantallaPlan(Pagina):
         self.companero.set_expresion("concentrado")
         self.titulo.setText("Edita tu plan")
         perfil = self.ventana.perfil
-        maximo = duracion_maxima_bloque(perfil)
+        maximo = maximo_a_mano(perfil)
         self.subtitulo.setText(f"Escribe los minutos de cada bloque (empiezan en 0). Cada bloque, como mucho "
                                f"{maximo} min de estudio (lo que aguantas concentrado), y todo junto, "
                                f"como mucho {perfil.tiempo_disponible_min} min. Los bloques que dejes en "
@@ -246,7 +246,7 @@ class PantallaPlan(Pagina):
         estudio = sum(b.minutos_estudio for b in self._borrador)
         descansos = sum(b.minutos_descanso for b in self._borrador[:n - 1])
         total = estudio + descansos
-        maximo = duracion_maxima_bloque(perfil)
+        maximo = maximo_a_mano(perfil)
         libres = perfil.tiempo_disponible_min - total
         self.total.setText(f"Total: {total} de {perfil.tiempo_disponible_min} min  ·  {estudio} de estudio"
                            f" y {descansos} de descanso"

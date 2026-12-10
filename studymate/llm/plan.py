@@ -125,6 +125,12 @@ def estudio_optimo(perfil: PerfilSesion) -> tuple[int, int]:
     return mejor
 
 
+def maximo_a_mano(perfil: PerfilSesion) -> int:
+    """Al editar el plan a mano manda lo que el estudiante dijo que aguanta concentrado
+    (sin acortarlo por el cansancio, como hace el plan automático)."""
+    return max(1, perfil.concentracion_min)
+
+
 def duracion_maxima_bloque(perfil: PerfilSesion) -> int:
     """Minutos máximos de estudio seguidos, según concentración y cansancio."""
     return max(MIN_ESTUDIO, int(perfil.concentracion_min * FACTOR_CANSANCIO[perfil.cansancio]))
@@ -509,7 +515,7 @@ def ajustar_plan(plan: Plan, perfil: PerfilSesion) -> list[str]:
         return ["Pon minutos de estudio al menos en un bloque."]
     plan.bloques[-1].minutos_descanso = 0
     errores = []
-    maximo = duracion_maxima_bloque(perfil)
+    maximo = maximo_a_mano(perfil)
     for i, b in enumerate(plan.bloques, start=1):
         if b.minutos_estudio > maximo:
             errores.append(f"Bloque {i}: {b.minutos_estudio} min de estudio; como mucho {maximo} "

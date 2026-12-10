@@ -233,6 +233,8 @@ class PantallaInicio(Pagina):
         self.explica_presentacion = etiqueta("Añade o quita animales sin hacer tests, para enseñar "
                                              "cómo cambia el zoo.", "nota")
         self.aviso_presentacion = etiqueta("", "nota")
+        self.explica_presentacion.hide()  # solo con el modo activado: así el panel cabe
+        self.aviso_presentacion.hide()
         caja_presentacion = tarjeta(fila_presentacion, self.explica_presentacion, self.aviso_presentacion)
 
         # Antes había aquí una tarjeta «Tu última sesión» al volver de una sesión; se
@@ -247,11 +249,18 @@ class PantallaInicio(Pagina):
         caja_lateral.setLayout(lateral)
         caja_lateral.setFixedWidth(280)
         caja_lateral.setStyleSheet(ESTILO_LATERAL)
+        # Si la ventana es baja, el panel se desplaza en vez de aplastar (y cortar) los textos.
+        lateral_desplazable = QScrollArea()
+        lateral_desplazable.setWidgetResizable(True)
+        lateral_desplazable.setFrameShape(QFrame.NoFrame)
+        lateral_desplazable.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        lateral_desplazable.setWidget(caja_lateral)
+        lateral_desplazable.setFixedWidth(280 + 14)
 
         cuerpo = QHBoxLayout()
         cuerpo.setSpacing(16)
         cuerpo.addWidget(desplazable, 1)
-        cuerpo.addWidget(caja_lateral)
+        cuerpo.addWidget(lateral_desplazable)
 
         capa = QVBoxLayout(self)
         capa.setContentsMargins(28, 24, 28, 24)
@@ -320,11 +329,14 @@ class PantallaInicio(Pagina):
 
     def _cambiar_presentacion(self, activo: bool) -> None:
         self.aviso_presentacion.setText("")
+        self.aviso_presentacion.hide()
+        self.explica_presentacion.setVisible(activo)
         self._pintar_recintos(z.cargar(self.ventana.carpeta))
 
     def _cambiar_animales(self, recinto: z.Recinto, cambio: int) -> None:
         zoo = z.cargar(self.ventana.carpeta)
         self.aviso_presentacion.setText(z.cambiar_animales(zoo, recinto.asignatura, cambio))
+        self.aviso_presentacion.show()
         z.guardar(zoo, self.ventana.carpeta)
         self.al_mostrar()
 

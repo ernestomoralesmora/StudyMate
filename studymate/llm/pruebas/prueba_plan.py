@@ -171,6 +171,11 @@ def main() -> None:
     a_mano.bloques[0].minutos_estudio = 10
     a_mano.bloques[0].minutos_descanso = p.tiempo_disponible_min
     comprobar(any("tienes" in e for e in ajustar_plan(a_mano, p)), "ni del tiempo que tiene")
+    cansado = perfil(concentracion_min=10, cansancio=5)
+    a_mano_cansado = plan_basico(cansado)
+    a_mano_cansado.bloques[0].minutos_estudio = 10
+    comprobar(not ajustar_plan(a_mano_cansado, cansado),
+              "a mano manda la concentración que dijo (10 min), aunque esté cansado")
     vacio = plan_basico(p)
     n = len(vacio.bloques)
     for b in vacio.bloques:
