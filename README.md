@@ -230,7 +230,11 @@ móvil o la tablet para estudiar, y si quieres test al final de cada bloque (por
 sí) y de cuántas preguntas (por defecto 10). El test va aparte: no se descuenta del tiempo disponible, que es todo para estudiar y descansar. Con eso,
 Groq propone un plan de bloques (estudio + descanso; el test va aparte) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
-menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado.
+menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado, y **no deja
+minutos sin usar**: la aplicación calcula el mejor reparto (`reparto_optimo`), se lo pasa al
+asistente y, si su plan se queda corto, conserva sus temas y objetivos con ese reparto. Si aún
+sobra algún minuto, alarga los bloques y, si ya están al máximo, los descansos (nunca más de la
+mitad del bloque).
 
 **Los descansos los calcula la aplicación** (`descanso_para` en `llm/plan.py`), proporcionales a
 cada bloque: un 20 % de lo estudiado (como Pomodoro: 25 + 5), un 25 % con cansancio medio y un
