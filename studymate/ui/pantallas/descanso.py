@@ -61,11 +61,15 @@ class PantallaDescanso(Pagina):
         siguiente = c.plan.bloques[c.indice + 1] if c.indice + 1 < c.numero_bloques else None
         self.siguiente.setText(f"Después: bloque {c.indice + 2} · {siguiente.tema}" if siguiente else "")
         quitado = c.bloque.minutos_descanso - c.minutos_descanso
-        self.recorte.setVisible(quitado > 0)
+        self.recorte.setVisible(quitado != 0)
         if quitado > 0:
             self.recorte.setText(f"Tenías {c.bloque.minutos_descanso} min, pero te he quitado {quitado} "
                                  f"por parar {c.pausas_bloque} veces en el bloque (móvil o fuera).")
             self.recorte.setStyleSheet(f"color: {estilo.MOVIL};")
+        elif quitado < 0:
+            self.recorte.setText(f"¡No has parado en todo el bloque! Te has ganado {-quitado} min más "
+                                 "de descanso.")
+            self.recorte.setStyleSheet(f"color: {estilo.ACENTO};")
         self.continuar.setFocus()
 
     def con_instantanea(self, _inst) -> None:

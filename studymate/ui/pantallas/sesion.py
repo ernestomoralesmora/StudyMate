@@ -134,8 +134,11 @@ class PantallaSesion(Pagina):
             texto += (f" (te he quitado {c.descanso_quitado_min} por parar "
                       f"{c.pausas_bloque} veces en este bloque)")
             self.descanso.setStyleSheet(f"color: {estilo.MOVIL};")
+        elif c.pausas_bloque == 0:
+            texto += " (+1 de premio si no paras en todo el bloque)"
+            self.descanso.setStyleSheet(f"color: {estilo.ACENTO};")
         else:
-            texto += ". Si paras más de una vez en el bloque, se acorta."
+            texto += ". Si vuelves a parar en este bloque, se acorta."
             self.descanso.setStyleSheet("")
         self.descanso.setText(texto)
 

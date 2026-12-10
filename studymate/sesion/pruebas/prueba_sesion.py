@@ -81,6 +81,8 @@ def prueba_controlador() -> None:
     sin_test.actualizar(E_, 0, 0)
     sin_test.actualizar(E_, 25 * 60, 25 * 60)
     ok(sin_test.fase == Fase.DESCANSO, "sin test, del estudio pasa al descanso")
+    ok(sin_test.minutos_descanso == 6 and sin_test.descanso_ganado_total == 1,
+       "bloque entero sin pausas: 1 min más de descanso (5 → 6)")
 
     antes = ControladorSesion(plan_de_prueba())
     antes.actualizar(E_, 0, 0)

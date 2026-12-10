@@ -434,6 +434,7 @@ class VentanaPrincipal(QMainWindow):
             perdido_min=round(resumen.pausado_s / 60, 2),
             tiempo_parado=True,
             descanso_quitado_min=c.descanso_quitado_total,
+            descanso_ganado_min=c.descanso_ganado_total,
             terminada_antes=c.terminada_antes,
             desglose=resultado.desglose,
             bien=resultado.bien,

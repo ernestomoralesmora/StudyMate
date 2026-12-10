@@ -8,9 +8,10 @@ pidió el profesor): un bloque de 10 min son 10 min de estudio, aunque la sesió
 dure más. El rato parado se guarda y baja la nota (ver calificacion.py).
 
 También cuenta las veces que se coge el móvil o se ausenta. Si el estado parpadea
-(sale y vuelve en pocos segundos), cuenta una vez. Desde la segunda vez en un
-mismo bloque, cada vez quita REDUCCION_DESCANSO_MIN minutos del descanso que viene
-después (sin bajar de MIN_DESCANSO_TRAS_REDUCIR_MIN).
+(sale y vuelve en pocos segundos), cuenta una vez. El descanso que viene después
+depende de cómo ha ido el bloque: sin ninguna pausa, PREMIO_DESCANSO_MIN minuto más;
+desde la segunda pausa, cada una quita REDUCCION_DESCANSO_MIN (sin bajar de
+MIN_DESCANSO_TRAS_REDUCIR_MIN).
 
 Es lógica pura: la interfaz le pasa el estado y el tiempo estudiado que da
 MotorDeteccion y pregunta qué mostrar.
@@ -27,6 +28,7 @@ MISMA_PAUSA_S = 10.0
 PAUSAS_SIN_CASTIGO = 1
 REDUCCION_DESCANSO_MIN = 1
 MIN_DESCANSO_TRAS_REDUCIR_MIN = 1
+PREMIO_DESCANSO_MIN = 1          # bloque entero sin pausas: un minuto más de descanso
 # Estados en los que se para el reloj del bloque.
 
 from studymate.gamificacion.calificacion import ResumenSesion
@@ -66,6 +68,7 @@ class ControladorSesion:
     pausas_bloque: int = 0          # pausas en el bloque actual (para el descanso)
     descanso_quitado_min: int = 0   # minutos quitados al próximo descanso por reincidir
     descanso_quitado_total: int = 0  # minutos quitados en toda la sesión
+    descanso_ganado_total: int = 0   # minutos ganados (bloques sin pausas) en toda la sesión
     _inicio_bloque_s: float = 0.0
     _reloj_bloque: float | None = None   # cuándo empezó el bloque (reloj)
     _pausado_bloque_s: float = 0.0       # rato parado dentro del bloque actual
@@ -135,6 +138,8 @@ class ControladorSesion:
         previsto = self.bloque.minutos_descanso
         if previsto <= 0:
             return 0
+        if self.pausas_bloque == 0:
+            return previsto + PREMIO_DESCANSO_MIN
         return max(min(previsto, MIN_DESCANSO_TRAS_REDUCIR_MIN), previsto - self.descanso_quitado_min)
 
     def duracion_descanso_s(self) -> float:
@@ -209,7 +214,11 @@ class ControladorSesion:
         if self.es_ultimo_bloque:
             self.fase = Fase.TERMINADA
         elif self.minutos_descanso > 0:
-            self.descanso_quitado_total += self.bloque.minutos_descanso - self.minutos_descanso
+            diferencia = self.minutos_descanso - self.bloque.minutos_descanso
+            if diferencia > 0:
+                self.descanso_ganado_total += diferencia
+            else:
+                self.descanso_quitado_total -= diferencia
             self.fase = Fase.DESCANSO
             self._inicio_descanso = None
         else:

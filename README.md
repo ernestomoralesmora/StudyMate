@@ -61,7 +61,8 @@ cambian con sus propias sesiones. El **historial** se puede ver por asignatura, 
 
 - En la sesión, el tiempo del bloque **se para** mientras usas el móvil o no estás, y suena un
   **pitido** al detectarlo (agudo con el móvil, más grave al irte). Desde la 2.ª vez en un mismo
-  bloque, cada pausa **quita 1 min del descanso** siguiente (mínimo 1 min). Si hay una duda,
+  bloque, cada pausa **quita 1 min del descanso** siguiente (mínimo 1 min); un bloque entero sin
+  pausas **suma 1 min**. Si hay una duda,
   aparece una pregunta abajo: botones o teclas **S** / **N**.
 - **Modo presentación** (interruptor en el panel del zoo): cada recinto muestra botones «+» y
   «−» para añadir o quitar animales sin hacer tests, para enseñar cómo cambia el zoo.
@@ -230,6 +231,14 @@ sí) y de cuántas preguntas (por defecto 10). El test va aparte: no se descuent
 Groq propone un plan de bloques (estudio + descanso; el test va aparte) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
 menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado.
+
+**Los descansos los calcula la aplicación** (`descanso_para` en `llm/plan.py`), proporcionales a
+cada bloque: un 20 % de lo estudiado (como Pomodoro: 25 + 5), un 25 % con cansancio medio y un
+tercio si estás muy cansado, siempre entre 2 y 10 min y nunca más largos que el bloque (las
+pausas cortas, de hasta 10 min, reducen la fatiga: Albulescu et al., *PLoS ONE*, 2022). Si en
+«Pedir otro plan» pides otros descansos, se respetan. Luego, en la sesión, el descanso cambia
+según cómo vaya el bloque: **+1 min** si no has parado ni una vez; desde la 2.ª pausa, **−1 min**
+por cada una (mínimo 1).
 
 La aplicación **no se fía del plan**: comprueba que cada bloque cabe en tu concentración
 (más corto si estás cansado), que los descansos son razonables y que el total cabe en el

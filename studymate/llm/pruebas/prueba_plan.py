@@ -6,6 +6,7 @@ Uso:  python -m studymate.llm.pruebas.prueba_plan
 from studymate.llm.cliente_groq import ErrorConexionLLM
 from studymate.llm.cuestionario import PerfilSesion
 from studymate.llm.plan import (
+    descanso_para,
     _a_plan,
     preguntas_por_test,
     temas_repetidos,
@@ -66,8 +67,9 @@ def main() -> None:
     valido = {"bloques": [bloque("Tema 1", 20), bloque("Tema 2", 20, 0)],
               "justificacion": "Dos bloques de 20 min."}
     plan = generar_plan(p, lambda _: valido)
-    total = 40 + 2 * MINUTOS_TEST + 5
-    comprobar(plan.origen == "llm" and plan.total == total, f"se acepta tal cual ({total} de 45 min)")
+    total = 40 + 2 * MINUTOS_TEST + descanso_para(20, p.cansancio)
+    comprobar(plan.origen == "llm" and plan.total == total,
+              f"se acepta, con el descanso que le toca a 20 min ({total} de 45 min)")
 
     print("\nTiempos mal: se arreglan sin volver a preguntar (se quedan sus temas y objetivos)")
     peticiones = []
@@ -128,11 +130,28 @@ def main() -> None:
                       f"{'con' if con_test else 'sin'} test: {len(pb.bloques)} bloques, "
                       f"{pb.total} min, válido {errores or ''}")
 
+    print("\nDescansos proporcionales al bloque (Pomodoro / Flowtime)")
+    comprobar(descanso_para(25, 1) == 5, "25 min de estudio → 5 de descanso (Pomodoro)")
+    comprobar(descanso_para(10, 2) == 2 and descanso_para(6, 5) == 2, "bloques cortos → 2 min")
+    comprobar(descanso_para(30, 5) == 10 and descanso_para(90, 1) == 10, "muy cansado, un tercio; nunca más de 10")
+    for k in range(1, 6):
+        for estudio in range(5, 121):
+            assert descanso_para(estudio, k) <= estudio, (estudio, k)
+    comprobar(True, "nunca más descanso que estudio")
+    cansado = perfil(tiempo_disponible_min=45, concentracion_min=10, cansancio=5,
+                     temas=["T1", "T2", "T3", "T4"])
+    caso = {"bloques": [bloque("T1, T2", 6, 10), bloque("T3", 6, 10), bloque("T4", 6, 0)],
+            "justificacion": "x"}
+    plan = generar_plan(cansado, lambda _: caso)
+    comprobar(all(b.minutos_descanso <= b.minutos_estudio for b in plan.bloques),
+              f"el caso de la captura (6 de estudio y 10 de descanso) ya no sale: "
+              f"{[(b.minutos_estudio, b.minutos_descanso) for b in plan.bloques]}")
+
     print("\nCaso de Pablo: 20 min, 10 de concentración, sin test")
     p20 = perfil(tiempo_disponible_min=20, concentracion_min=10, cansancio=1,
                  temas=["1", "2"], con_test=False)
     pb = plan_basico(p20)
-    comprobar(sum(b.minutos_estudio for b in pb.bloques) == 17, "17 min de estudio en 20")
+    comprobar(sum(b.minutos_estudio for b in pb.bloques) == 18, "18 min de estudio en 20 (9 + 2 de descanso + 9)")
 
     print("\n70 min y 20 de concentración, con test: 2 bloques de 20 mejor que 3 de 12")
     pb = plan_basico(perfil())
@@ -174,6 +193,7 @@ def main() -> None:
     cansado = perfil(concentracion_min=10, cansancio=5)
     a_mano_cansado = plan_basico(cansado)
     a_mano_cansado.bloques[0].minutos_estudio = 10
+    a_mano_cansado.bloques[1].minutos_estudio = 4
     comprobar(not ajustar_plan(a_mano_cansado, cansado),
               "a mano manda la concentración que dijo (10 min), aunque esté cansado")
     vacio = plan_basico(p)
@@ -213,8 +233,8 @@ def main() -> None:
     print("\nEl test va aparte: no cuenta en el tiempo disponible")
     pc = perfil(tiempo_disponible_min=15, concentracion_min=10, temas=["Tema 1"])
     pb = plan_basico(pc)
-    comprobar([(b.minutos_estudio, b.minutos_test) for b in pb.bloques] == [(6, 0), (6, 0)],
-              "15 min y 10 de concentración: 6 + 3 de descanso + 6 (12 de estudio) y el test aparte")
+    comprobar([(b.minutos_estudio, b.minutos_test) for b in pb.bloques] == [(7, 0), (6, 0)],
+              "15 min y 10 de concentración: 7 + 2 de descanso + 6 (13 de estudio) y el test aparte")
     corto = perfil(tiempo_disponible_min=10, concentracion_min=10, temas=["Tema 1"])
     pb = plan_basico(corto)
     comprobar(pb.bloques[0].minutos_estudio == 10 and not pb.avisos,

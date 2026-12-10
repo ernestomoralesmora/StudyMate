@@ -133,7 +133,9 @@ class PantallaResumen(Pagina):
                if r.tiempo_parado else
                "Al coger el móvil o ausentarte, el tiempo seguía corriendo, pero no contaba como estudiado.")
             + (f" Por repetir pausas en un mismo bloque, se te quitaron {r.descanso_quitado_min} min "
-               "de descanso." if r.descanso_quitado_min else ""))
+               "de descanso." if r.descanso_quitado_min else "")
+            + (f" Por estudiar bloques enteros sin parar, ganaste {r.descanso_ganado_min} min de "
+               "descanso." if r.descanso_ganado_min else ""))
 
         bien, mejorar, desglose = r.bien, r.mejorar, r.desglose
         if not (bien or mejorar or desglose):  # sesión guardada antes de que se guardara todo
