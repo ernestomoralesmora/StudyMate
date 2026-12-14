@@ -156,6 +156,10 @@ def main() -> None:
     comprobar([(b.minutos_estudio, b.minutos_descanso) for b in plan.bloques] == [(6, 2)] * 3 + [(6, 0)]
               and plan.total == 30 and [b.tema for b in plan.bloques] == ["T1", "T2", "T3", "T4"],
               "captura del 10/12: 3 bloques de 7 (25 min) → 4 de 6, un tema en cada uno (30 justos)")
+    dos_horas = plan_basico(perfil(tiempo_disponible_min=120, concentracion_min=25, cansancio=3,
+                                   temas=["T1", "T2", "T3"]))
+    comprobar([(b.minutos_estudio, b.minutos_descanso) for b in dos_horas.bloques] == [(20, 5)] * 4 + [(20, 0)],
+              "2 h y 25 min de concentración: 5 bloques de 20 (antes salían 10 de 10)")
     justos = sobran = 0
     for t in range(10, 181):
         for c in (10, 15, 20, 25, 30, 45, 60):

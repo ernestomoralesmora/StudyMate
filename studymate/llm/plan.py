@@ -29,6 +29,7 @@ MIN_ESTUDIO = 5          # minutos mínimos de un bloque de estudio
 # bloque, y dura lo que tarde el estudiante. Así todo el tiempo que da es de estudio
 # (y descansos). En el plan, minutos_test es siempre 0.
 MAX_SIN_USAR = 0         # minutos de estudio que el plan del LLM puede perder respecto al óptimo
+PENALIZACION_BLOQUE = 1   # min de estudio que «cuesta» cada bloque más al elegir el reparto
 # Descansos PROPORCIONALES al bloque, como en Pomodoro (25 min + 5: un 20 %) y Flowtime
 # (el descanso depende de lo que se ha estudiado). Más cansado, algo más de descanso, pero
 # nunca más largo que el bloque: como mucho un tercio. Y son pausas cortas: entre 2 y 10
@@ -176,10 +177,12 @@ def _reparto(perfil: PerfilSesion, n: int) -> list[int] | None:
 
 def reparto_optimo(perfil: PerfilSesion) -> list[int]:
     """Minutos de estudio de cada bloque del mejor plan: el que más estudio deja en el
-    tiempo disponible; con empate, el que menos minutos deja sin usar y, después, el de
-    menos bloques."""
+    tiempo disponible, pero cada bloque de más cuesta PENALIZACION_BLOQUE min. Así no se
+    trocea la sesión en muchos bloques cortos para ganar un minuto (con 2 h y 25 min de
+    concentración salían 10 bloques de 10 min en vez de 5 de 20). Con empate, el que menos
+    minutos deja sin usar."""
     def puntos(reparto: list[int]) -> tuple[int, int]:
-        return sum(reparto), _duracion(reparto, perfil.cansancio)
+        return sum(reparto) - PENALIZACION_BLOQUE * len(reparto), _duracion(reparto, perfil.cansancio)
 
     mejor = _reparto(perfil, 1)
     n = 2
