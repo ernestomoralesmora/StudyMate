@@ -230,16 +230,20 @@ móvil o la tablet para estudiar, y si quieres test al final de cada bloque (por
 sí) y de cuántas preguntas (por defecto 10). El test va aparte: no se descuenta del tiempo disponible, que es todo para estudiar y descansar. Con eso,
 Groq propone un plan de bloques (estudio + descanso; el test va aparte) que
 **maximiza el tiempo de estudio**: como cada bloque añade un test y un descanso, usa los
-menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado, y **no deja
-minutos sin usar**: la aplicación calcula el mejor reparto (`reparto_optimo`), se lo pasa al
-asistente y, si su plan se queda corto, conserva sus temas y objetivos con ese reparto. Si aún
-sobra algún minuto, alarga los bloques y, si ya están al máximo, los descansos (nunca más de la
-mitad del bloque).
+menos bloques posibles, cada uno lo más cerca de lo que aguantas concentrado, **con cifras
+redondas** (bloques de 10, 15, 20, 25… min, todos iguales siempre que se pueda) y **descansos
+cortos**: la aplicación calcula el mejor reparto (`tiempos_optimos`), se lo pasa al asistente
+y, si su plan no lo sigue, conserva sus temas y objetivos con esos tiempos. Por redondear
+pueden sobrar unos minutos sin planificar (normalmente 10 o menos); solo en sesiones muy
+justas, si redondear haría perder mucho estudio, se usan minutos exactos (p. ej., 9 + 2 + 9
+en 20 min).
 
-**Los descansos los calcula la aplicación** (`descanso_para` en `llm/plan.py`), proporcionales a
-cada bloque: un 20 % de lo estudiado (como Pomodoro: 25 + 5), un 25 % con cansancio medio y un
-tercio si estás muy cansado, siempre entre 2 y 10 min y nunca más largos que el bloque (las
-pausas cortas, de hasta 10 min, reducen la fatiga: Albulescu et al., *PLoS ONE*, 2022). Si en
+**Los descansos los calcula la aplicación** (`descanso_para` en `llm/plan.py`) y son cortos:
+2 min tras un bloque de hasta 19 min, 3 tras uno de 20 a 29, 4 de 30 a 39, 5 de 40 a 49… y
+nunca más de 10 (las pausas cortas reducen la fatiga: Albulescu et al., *PLoS ONE*, 2022). El
+cansancio no alarga el descanso: acorta los bloques. Ejemplos con 2 h y 25 min de
+concentración: descansado, 4 bloques de 25 con descansos de 3; cansancio medio, 5 de 20 con
+descansos de 3; muy cansado, 7 de 15 con descansos de 2. Si en
 «Pedir otro plan» pides otros descansos, se respetan. Luego, en la sesión, el descanso cambia
 según cómo vaya el bloque: **+1 min** si no has parado ni una vez; desde la 2.ª pausa, **−1 min**
 por cada una (mínimo 1).

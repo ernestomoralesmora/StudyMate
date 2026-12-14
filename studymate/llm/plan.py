@@ -14,6 +14,7 @@ Las funciones reciben `consultar_modelo` (como en preguntas.py) para poder proba
 sin conexión con respuestas inventadas.
 """
 
+from functools import lru_cache
 import re
 import sys
 import unicodedata
@@ -29,15 +30,17 @@ MIN_ESTUDIO = 5          # minutos mínimos de un bloque de estudio
 # bloque, y dura lo que tarde el estudiante. Así todo el tiempo que da es de estudio
 # (y descansos). En el plan, minutos_test es siempre 0.
 MAX_SIN_USAR = 0         # minutos de estudio que el plan del LLM puede perder respecto al óptimo
-PENALIZACION_BLOQUE = 1   # min de estudio que «cuesta» cada bloque más al elegir el reparto
-# Descansos PROPORCIONALES al bloque, como en Pomodoro (25 min + 5: un 20 %) y Flowtime
-# (el descanso depende de lo que se ha estudiado). Más cansado, algo más de descanso, pero
-# nunca más largo que el bloque: como mucho un tercio. Y son pausas cortas: entre 2 y 10
-# min (las «micro-pausas» de hasta 10 min reducen la fatiga, Albulescu et al., 2022).
+PENALIZACION_BLOQUE = 4   # min de estudio que «cuesta» cada bloque más al elegir el reparto
+PENALIZACION_MEZCLA = 10  # … y que no todos los bloques duren lo mismo
+PENALIZACION_SIN_USAR = 1    # … y cada minuto disponible que se queda sin usar
+PENALIZACION_CORTO = 0.2  # … y cada minuto que un bloque se queda por debajo de lo que aguantas
+# Descansos CORTOS, que crecen poco a poco con el bloque: 2 min para un bloque de hasta
+# 19 min, 3 de 20 a 29, 4 de 30 a 39, 5 de 40 a 49… (como mucho 10). El cansancio no alarga
+# el descanso: acorta los bloques. Las pausas cortas, de hasta 10 min, reducen la fatiga
+# (Albulescu et al., 2022).
 MIN_DESCANSO = 2
 MAX_DESCANSO = 10
-PROPORCION_DESCANSO = {1: 0.20, 2: 0.20, 3: 0.25, 4: 0.33, 5: 0.33}
-# Con cansancio alto se acortan los bloques respecto a la concentración declarada.
+MAX_PERDIDA_REDONDEO = 5      # min de estudio que se aceptan perder por usar cifras redondas
 FACTOR_CANSANCIO = {1: 1.0, 2: 1.0, 3: 0.9, 4: 0.8, 5: 0.7}
 
 ESQUEMA_PLAN = {
@@ -102,13 +105,15 @@ def preguntas_por_test(perfil: PerfilSesion) -> int:
     return perfil.preguntas_test if perfil.con_test else 0
 
 
-def descanso_para(minutos_estudio: int, cansancio: int) -> int:
-    """Descanso tras un bloque: un 20-33 % de lo estudiado (más si está cansado), de 2 a 10 min.
+def descanso_para(minutos_estudio: int, cansancio: int = 0) -> int:
+    """Descanso corto tras un bloque: 2 min hasta 19 de estudio y 1 más por cada 10 min
+    más (20-29 → 3, 30-39 → 4, 40-49 → 5…), sin pasar de MAX_DESCANSO."""
+    return max(MIN_DESCANSO, min(MAX_DESCANSO, minutos_estudio // 10 + 1))
 
-    25 min → 5 (Pomodoro); 10 min → 2; 7 min muy cansado → 2; 30 min muy cansado → 10.
-    """
-    proporcion = PROPORCION_DESCANSO.get(cansancio, 0.25)
-    return max(MIN_DESCANSO, min(MAX_DESCANSO, round(minutos_estudio * proporcion)))
+
+def bloque_redondo(minutos: int) -> int:
+    """Minutos de un bloque con cifra redonda: múltiplo de 5 desde 10 min (16 → 15)."""
+    return minutos if minutos < 10 else minutos // 5 * 5
 
 
 def descanso_base(perfil: PerfilSesion) -> int:
@@ -116,81 +121,97 @@ def descanso_base(perfil: PerfilSesion) -> int:
     return descanso_para(duracion_maxima_bloque(perfil), perfil.cansancio)
 
 
-def rellenar(plan: "Plan", perfil: PerfilSesion) -> None:
-    """Usa TODOS los minutos que tiene el estudiante.
-
-    Si sobra tiempo, primero alarga los bloques de estudio más cortos (sin pasar de lo que
-    aguanta concentrado) y, si ya están al máximo, los descansos (sin pasar de 10 min ni de
-    la mitad del bloque: el descanso nunca se come el estudio). Así el plan dura exactamente su tiempo disponible siempre que se pueda.
-    """
-    if not plan.bloques:
-        return
-    maximo = duracion_maxima_bloque(perfil)
-    while plan.total < perfil.tiempo_disponible_min:
-        cortos = [b for b in plan.bloques if b.minutos_estudio < maximo]
-        if cortos:
-            min(cortos, key=lambda b: b.minutos_estudio).minutos_estudio += 1
-            continue
-        descansos = [b for b in plan.bloques[:-1]
-                     if b.minutos_descanso < max(MIN_DESCANSO, min(MAX_DESCANSO, b.minutos_estudio // 2))]
-        if not descansos:
-            break
-        min(descansos, key=lambda b: b.minutos_descanso).minutos_descanso += 1
-
-
 def fijar_descansos(plan: "Plan", perfil: PerfilSesion) -> None:
     """Pone a cada bloque el descanso que le toca según lo que se estudia en él."""
     for i, b in enumerate(plan.bloques):
         ultimo = i == len(plan.bloques) - 1
-        b.minutos_descanso = 0 if ultimo else descanso_para(b.minutos_estudio, perfil.cansancio)
+        b.minutos_descanso = 0 if ultimo else descanso_para(b.minutos_estudio)
 
 
-def _duracion(estudios: list[int], cansancio: int) -> int:
-    """Minutos que ocupan esos bloques con sus descansos (tras el último no hay)."""
-    return sum(estudios) + sum(descanso_para(e, cansancio) for e in estudios[:-1])
+def _con_descansos(estudios: list[int]) -> list[tuple[int, int]]:
+    return [(e, 0 if i == len(estudios) - 1 else descanso_para(e)) for i, e in enumerate(estudios)]
 
 
-def _reparto(perfil: PerfilSesion, n: int) -> list[int] | None:
-    """Minutos de estudio de n bloques que caben en el tiempo, lo más largos e iguales posible.
+def _duracion(tiempos: list[tuple[int, int]]) -> int:
+    return sum(e + d for e, d in tiempos)
 
-    Se empieza con bloques de MIN_ESTUDIO y se va sumando un minuto al bloque más corto
-    mientras quepa (cada bloque, con el descanso que le toca). None si ni el mínimo cabe.
-    """
-    tiempo = perfil.tiempo_disponible_min - n * minutos_test(perfil)
-    maximo = duracion_maxima_bloque(perfil)
-    if n == 1:
-        return [max(MIN_ESTUDIO, min(maximo, tiempo))]
-    estudios = [MIN_ESTUDIO] * n
-    if _duracion(estudios, perfil.cansancio) > tiempo:
-        return None  # (los bloques van de más largo a más corto: así se comprueban)
+
+def _mejores_tiempos(tiempo: int, maximo: int, redondos: bool) -> list[tuple[int, int]]:
+    """Mejor reparto con bloques redondos (múltiplos de 5 desde 10 min) o de minuto en minuto."""
+    maximo = max(MIN_ESTUDIO, min(maximo, tiempo))
+    largo = bloque_redondo(maximo) if redondos else maximo
+    paso = 5 if redondos and largo >= 10 else 1
+    minimo = 10 if paso == 5 else MIN_ESTUDIO
+    mejor, puntos_mejor = [(largo, 0)], None
+    n = 1
     while True:
-        for i in sorted(range(n), key=lambda k: (estudios[k], -k)):
-            if estudios[i] >= maximo:
+        cabe_alguno = False
+        # Para n bloques: el tamaño más grande posible, todos iguales o algunos un escalón
+        # (5 min) más cortos.
+        for grande in range(largo, minimo - 1, -paso):
+            pequeno = max(minimo, grande - paso)
+            for largos in range(n, -1, -1):
+                estudios = [grande] * largos + [pequeno] * (n - largos)
+                tiempos = _con_descansos(estudios)
+                if _duracion(tiempos) <= tiempo:
+                    break
+            else:
                 continue
-            estudios[i] += 1
-            if _duracion(sorted(estudios, reverse=True), perfil.cansancio) <= tiempo:
-                break
-            estudios[i] -= 1
-        else:
-            return sorted(estudios, reverse=True)
+            cabe_alguno = True
+            # Más estudio es mejor, pero cada bloque de más, mezclar dos tamaños, cada minuto
+            # sin usar y los bloques mucho más cortos de lo que aguantas «cuestan» algo: así sale
+            # un plan equilibrado, a tu medida y que aprovecha el tiempo.
+            puntos = (sum(estudios) - PENALIZACION_BLOQUE * n
+                      - PENALIZACION_MEZCLA * (len(set(estudios)) > 1)
+                      - PENALIZACION_SIN_USAR * (tiempo - _duracion(tiempos))
+                      - PENALIZACION_CORTO * sum(largo - e for e in estudios), _duracion(tiempos))
+            if puntos_mejor is None or puntos > puntos_mejor:
+                mejor, puntos_mejor = tiempos, puntos
+            break
+        if not cabe_alguno:
+            break
+        n += 1
+    return mejor
+
+
+def tiempos_optimos(perfil: PerfilSesion) -> list[tuple[int, int]]:
+    """(minutos de estudio, minutos de descanso) de cada bloque del mejor plan (ver _tiempos)."""
+    return list(_tiempos(perfil.tiempo_disponible_min, duracion_maxima_bloque(perfil)))
+
+
+@lru_cache(maxsize=256)
+def _tiempos(tiempo: int, maximo: int) -> tuple[tuple[int, int], ...]:
+    """(minutos de estudio, minutos de descanso) de cada bloque del mejor plan.
+
+    Bloques con cifras redondas (15, 20, 25… sin pasar de lo que aguanta concentrado) y
+    descansos cortos (ver descanso_para). Se prueba con 1, 2, 3… bloques, del tamaño redondo
+    más grande que quepa (o algunos 5 min más cortos), y se elige el que más estudio deja;
+    cada bloque de más «cuesta» PENALIZACION_BLOQUE min, para no trocear la sesión.
+    Solo en sesiones muy justas, si redondear haría perder mucho estudio (más de
+    MAX_PERDIDA_REDONDEO min y del 25 %), se usan minutos exactos (p. ej., 9 + 2 + 9 en 20 min).
+    """
+    redondo = _mejores_tiempos(tiempo, maximo, redondos=True)
+    exacto = _mejores_tiempos(tiempo, maximo, redondos=False)
+    estudio_redondo = sum(e for e, _ in redondo)
+    perdida = sum(e for e, _ in exacto) - estudio_redondo
+    if perdida > MAX_PERDIDA_REDONDEO and perdida > 0.25 * estudio_redondo:
+        return tuple(exacto)
+    return tuple(redondo)
 
 
 def reparto_optimo(perfil: PerfilSesion) -> list[int]:
-    """Minutos de estudio de cada bloque del mejor plan: el que más estudio deja en el
-    tiempo disponible, pero cada bloque de más cuesta PENALIZACION_BLOQUE min. Así no se
-    trocea la sesión en muchos bloques cortos para ganar un minuto (con 2 h y 25 min de
-    concentración salían 10 bloques de 10 min en vez de 5 de 20). Con empate, el que menos
-    minutos deja sin usar."""
-    def puntos(reparto: list[int]) -> tuple[int, int]:
-        return sum(reparto) - PENALIZACION_BLOQUE * len(reparto), _duracion(reparto, perfil.cansancio)
+    """Minutos de estudio de cada bloque del mejor plan (ver tiempos_optimos)."""
+    return [e for e, _ in tiempos_optimos(perfil)]
 
-    mejor = _reparto(perfil, 1)
-    n = 2
-    while (reparto := _reparto(perfil, n)) is not None:
-        if puntos(reparto) > puntos(mejor):
-            mejor = reparto
-        n += 1
-    return mejor
+
+def poner_tiempos(plan: "Plan", perfil: PerfilSesion) -> None:
+    """Pone a los bloques los tiempos del mejor plan (si tiene ese número de bloques)."""
+    tiempos = tiempos_optimos(perfil)
+    if len(plan.bloques) != len(tiempos):
+        fijar_descansos(plan, perfil)
+        return
+    for b, (estudio, descanso) in zip(plan.bloques, tiempos):
+        b.minutos_estudio, b.minutos_descanso = estudio, descanso
 
 
 def estudio_optimo(perfil: PerfilSesion) -> tuple[int, int]:
@@ -323,9 +344,8 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         "en el tiempo.\n"
         + ("- Estudia con el ordenador (apuntes en pantalla, ejercicios o código): los "
            "objetivos pueden incluir tareas en el ordenador.\n" if perfil.con_ordenador else "") +
-        f"- minutos_descanso = {round(100 * PROPORCION_DESCANSO.get(perfil.cansancio, 0.25))} % de "
-        f"minutos_estudio de ese bloque, redondeado, entre {MIN_DESCANSO} y {MAX_DESCANSO} (como en "
-        "Pomodoro: 25 de estudio, 5 de descanso). En el último bloque, 0. Nunca más descanso que estudio.\n"
+        "- minutos_descanso: descansos CORTOS (2 min hasta 19 de estudio, 3 de 20 a 29, 4 de 30 a 39…). "
+        "En el último bloque, 0.\n"
         f"- La suma de todos los minutos no puede pasar de {perfil.tiempo_disponible_min}.\n"
         "- Usa exactamente los nombres de los temas que da el estudiante y que todos "
         "aparezcan. Si hay más temas que bloques, agrupa varios en un bloque "
@@ -333,10 +353,10 @@ def _peticion(perfil: PerfilSesion, apuntes: str | None, errores: list[str] | No
         "- Cada tema va en UN SOLO bloque: no repitas ningún tema en otro bloque (salvo que "
         "haya menos temas que bloques, o que el estudiante pida repasar uno). Si no hay temas "
         "para llenar un bloque, usa menos bloques.\n"
-        f"- Aprovecha TODO el tiempo: el mejor reparto es {len(reparto_optimo(perfil))} "
-        f"bloque(s) de {', '.join(str(m) for m in reparto_optimo(perfil))} min de estudio "
-        f"(en total {sum(reparto_optimo(perfil))} min de estudio). Usa ese número de bloques y "
-        "esos minutos.\n"
+        f"- Aprovecha TODO el tiempo: el mejor reparto es {len(tiempos_optimos(perfil))} "
+        "bloque(s) con estos minutos de estudio y de descanso: "
+        f"{'; '.join(f'{e} + {d}' for e, d in tiempos_optimos(perfil))}. Usa ese número de "
+        "bloques y esos minutos.\n"
         "- Si conoce poco el tema, dedica más bloques a los temas nuevos; si solo quiere "
         "repasar, bloques más cortos y variados.\n"
         "- En 'justificacion', explica en 2 o 3 frases, hablándole de tú, por qué el plan es así.\n\n"
@@ -392,21 +412,17 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
     """Plan sin LLM: usa todo el tiempo con bloques parecidos y reparte todos los temas."""
     maximo = duracion_maxima_bloque(perfil)
     test = minutos_test(perfil)
-    estudios = reparto_optimo(perfil)
-    n = len(estudios)
-    descanso = descanso_para(estudios[0], perfil.cansancio)
+    tiempos = tiempos_optimos(perfil)
+    n = len(tiempos)
+    estudios = [e for e, _ in tiempos]
+    descanso = tiempos[0][1] if n > 1 else 0
 
     grupos = _agrupar(perfil.temas, n)
     bloques = []
-    for i, (grupo, estudio) in enumerate(zip(grupos, estudios)):
+    for grupo, (estudio, desc) in zip(grupos, tiempos):
         tema = ", ".join(grupo)
-        bloques.append(Bloque(tema, f"Estudiar {tema}", estudio, test,
-                              0 if i == n - 1 else descanso_para(estudio, perfil.cansancio)))
+        bloques.append(Bloque(tema, f"Estudiar {tema}", estudio, test, desc))
     avisos = [aviso] if aviso else []
-    relleno = Plan(bloques, "")
-    rellenar(relleno, perfil)
-    estudios = [b.minutos_estudio for b in bloques]
-    descanso = bloques[0].minutos_descanso if n > 1 else descanso
     notas = []
     if len(perfil.temas) > n:
         notas.append(nota_temas(len(perfil.temas), n))
@@ -416,8 +432,8 @@ def plan_basico(perfil: PerfilSesion, aviso: str | None = None) -> Plan:
         bloques=bloques,
         justificacion=(
             f"{n} bloque{'s' if n > 1 else ''} de unos {estudios[0]} min (según tu "
-            f"concentración y cansancio){con_test} y {descanso} min de descanso entre bloques "
-            "(un descanso corto, proporcional al bloque, como en Pomodoro)."
+            f"concentración y cansancio){con_test} y descansos cortos de unos {descanso} min "
+            "entre bloques, como en Pomodoro."
         ),
         origen="basico",
         avisos=avisos,
@@ -500,10 +516,10 @@ def reparar_plan(plan: Plan, perfil: PerfilSesion) -> Plan | None:
         else:
             unidades.insert(i + 1, (suyos, f"Repasar y practicar {suyos[0]}"))
 
-    test, descanso = minutos_test(perfil), descanso_para(estudios[0], perfil.cansancio)
-    bloques = [Bloque(", ".join(suyos), objetivo, estudio, test,
-                      0 if i == n - 1 else descanso_para(estudio, perfil.cansancio))
-               for i, ((suyos, objetivo), estudio) in enumerate(zip(unidades, estudios))]
+    tiempos = tiempos_optimos(perfil)
+    test, descanso = minutos_test(perfil), (tiempos[0][1] if n > 1 else 0)
+    bloques = [Bloque(", ".join(suyos), objetivo, estudio, test, desc)
+               for (suyos, objetivo), (estudio, desc) in zip(unidades, tiempos)]
     mismos_tiempos = [b.minutos_estudio for b in plan.bloques] == estudios
     justificacion = plan.justificacion if mismos_tiempos else (
         f"{n} bloque{'s' if n > 1 else ''} de unos {estudios[0]} min, según tu concentración y "
@@ -511,7 +527,6 @@ def reparar_plan(plan: Plan, perfil: PerfilSesion) -> Plan | None:
         f"{f' y {descanso} min de descanso entre bloques' if n > 1 else ''}. Los temas y objetivos "
         "son los que ha propuesto el asistente.")
     arreglado = Plan(bloques, justificacion, origen="llm")
-    rellenar(arreglado, perfil)
     if len(temas) > n:
         arreglado.notas.append(nota_temas(len(temas), n))
     arreglado.notas += notas_test(perfil)
@@ -567,7 +582,7 @@ def generar_plan(
             if peticion.strip():
                 plan.notas.insert(0, f"Hecho a partir de lo que pediste: «{peticion.strip()[:120]}».")
             else:
-                rellenar(plan, perfil)  # sin peticiones, que no sobre ni un minuto
+                poner_tiempos(plan, perfil)  # sin peticiones: los mejores tiempos, sin que sobre nada
             return plan
         # Si ha pedido algo concreto, «reparar» pondría los tiempos de siempre y desharía
         # lo que pidió: se reintenta y, si no, se queda el plan anterior.

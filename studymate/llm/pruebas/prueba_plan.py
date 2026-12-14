@@ -67,9 +67,9 @@ def main() -> None:
     valido = {"bloques": [bloque("Tema 1", 20), bloque("Tema 2", 20, 0)],
               "justificacion": "Dos bloques de 20 min."}
     plan = generar_plan(p, lambda _: valido)
-    comprobar(plan.origen == "llm" and plan.total == 45
-              and [b.minutos_estudio for b in plan.bloques] == [20, 20],
-              f"se acepta y no sobra ni un minuto (20 + {plan.bloques[0].minutos_descanso} de descanso + 20)")
+    comprobar(plan.origen == "llm" and plan.total == 43
+              and [(b.minutos_estudio, b.minutos_descanso) for b in plan.bloques] == [(20, 3), (20, 0)],
+              "se acepta con cifras redondas: 20 + 3 de descanso + 20")
 
     print("\nTiempos mal: se arreglan sin volver a preguntar (se quedan sus temas y objetivos)")
     peticiones = []
@@ -130,10 +130,11 @@ def main() -> None:
                       f"{'con' if con_test else 'sin'} test: {len(pb.bloques)} bloques, "
                       f"{pb.total} min, válido {errores or ''}")
 
-    print("\nDescansos proporcionales al bloque (Pomodoro / Flowtime)")
-    comprobar(descanso_para(25, 1) == 5, "25 min de estudio → 5 de descanso (Pomodoro)")
-    comprobar(descanso_para(10, 2) == 2 and descanso_para(6, 5) == 2, "bloques cortos → 2 min")
-    comprobar(descanso_para(30, 5) == 10 and descanso_para(90, 1) == 10, "muy cansado, un tercio; nunca más de 10")
+    print("\nDescansos cortos: 2 min hasta 19 de estudio y 1 más cada 10 min")
+    comprobar(descanso_para(6) == 2 and descanso_para(15) == 2 and descanso_para(19) == 2, "hasta 19 min → 2")
+    comprobar(descanso_para(20) == 3 and descanso_para(25) == 3 and descanso_para(30) == 4
+              and descanso_para(45) == 5, "20-29 → 3, 30-39 → 4, 40-49 → 5")
+    comprobar(descanso_para(200) == 10, "nunca más de 10")
     for k in range(1, 6):
         for estudio in range(5, 121):
             assert descanso_para(estudio, k) <= estudio, (estudio, k)
@@ -158,9 +159,14 @@ def main() -> None:
               "captura del 10/12: 3 bloques de 7 (25 min) → 4 de 6, un tema en cada uno (30 justos)")
     dos_horas = plan_basico(perfil(tiempo_disponible_min=120, concentracion_min=25, cansancio=3,
                                    temas=["T1", "T2", "T3"]))
-    comprobar([(b.minutos_estudio, b.minutos_descanso) for b in dos_horas.bloques] == [(20, 5)] * 4 + [(20, 0)],
+    comprobar([(b.minutos_estudio, b.minutos_descanso) for b in dos_horas.bloques] == [(20, 3)] * 4 + [(20, 0)],
               "2 h y 25 min de concentración: 5 bloques de 20 (antes salían 10 de 10)")
-    justos = sobran = 0
+    cansado = plan_basico(perfil(tiempo_disponible_min=120, concentracion_min=25, cansancio=5,
+                                 temas=["T1", "T2", "T3"]))
+    comprobar([(b.minutos_estudio, b.minutos_descanso) for b in cansado.bloques] == [(15, 2)] * 6 + [(15, 0)],
+              "captura del 14/12 (2 h, 25 de concentración, muy cansado): 7 bloques de 15 con "
+              "descansos de 2 (antes 16 y 15 min)")
+    justos = sobran = redondos = 0
     for t in range(10, 181):
         for c in (10, 15, 20, 25, 30, 45, 60):
             for k in (1, 3, 5):
@@ -169,12 +175,16 @@ def main() -> None:
                 q = perfil(tiempo_disponible_min=t, concentracion_min=c, cansancio=k)
                 b = plan_basico(q)
                 assert not validar_plan(b, q), (t, c, k)
-                assert all(x.minutos_descanso <= max(2, x.minutos_estudio // 2) for x in b.bloques), (t, c, k)
-                justos += b.total == t
-                sobran += b.total < t
-    comprobar(justos / (justos + sobran) > 0.9,
-              f"de {justos + sobran} combinaciones, {justos} usan todo el tiempo; en el resto "
-              "no cabe otro bloque y los bloques ya están al máximo")
+                assert all(x.minutos_descanso in (0, descanso_para(x.minutos_estudio)) for x in b.bloques), (t, c, k)
+                assert all(x.minutos_descanso <= x.minutos_estudio for x in b.bloques), (t, c, k)
+                assert t - b.total <= 20, (t, c, k)
+                justos += t - b.total <= 10
+                sobran += t - b.total > 10
+                redondos += all(x.minutos_estudio < 10 or x.minutos_estudio % 5 == 0 for x in b.bloques)
+    total = justos + sobran
+    comprobar(justos / total > 0.85 and redondos / total > 0.9,
+              f"de {total} combinaciones, {redondos} tienen bloques redondos y {justos} dejan "
+              "10 min o menos sin planificar (nunca más de 20)")
 
     print("\nCaso de Pablo: 20 min, 10 de concentración, sin test")
     p20 = perfil(tiempo_disponible_min=20, concentracion_min=10, cansancio=1,
@@ -263,8 +273,8 @@ def main() -> None:
     print("\nEl test va aparte: no cuenta en el tiempo disponible")
     pc = perfil(tiempo_disponible_min=15, concentracion_min=10, temas=["Tema 1"])
     pb = plan_basico(pc)
-    comprobar([(b.minutos_estudio, b.minutos_test) for b in pb.bloques] == [(7, 0), (6, 0)],
-              "15 min y 10 de concentración: 7 + 2 de descanso + 6 (13 de estudio) y el test aparte")
+    comprobar([(b.minutos_estudio, b.minutos_test) for b in pb.bloques] == [(10, 0)],
+              "15 min y 10 de concentración: un bloque redondo de 10 y el test aparte")
     corto = perfil(tiempo_disponible_min=10, concentracion_min=10, temas=["Tema 1"])
     pb = plan_basico(corto)
     comprobar(pb.bloques[0].minutos_estudio == 10 and not pb.avisos,
