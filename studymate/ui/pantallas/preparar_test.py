@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 from studymate.gamificacion import zoo as z
 from studymate.llm.preguntas import MAX_PREGUNTAS, MIN_PREGUNTAS, NUM_PREGUNTAS
 
-from ..comun import Pagina, boton, etiqueta, selector_preguntas, tarjeta
+from ..comun import Pagina, boton, etiqueta, selector_formato_test, selector_preguntas, tarjeta
 from ..selector_apuntes import SelectorApuntes
 from ..zoo_widget import AnimalIcono
 
@@ -24,18 +24,19 @@ class PantallaPrepararTest(Pagina):
         cabecera.addWidget(self.icono)
         textos = QVBoxLayout()
         textos.addWidget(self.titulo)
-        textos.addWidget(etiqueta("Elige de qué apuntes y de cuántas preguntas quieres el test. "
-                                  "Se responde con el ratón o con A, B y C.", "subtitulo"))
+        textos.addWidget(etiqueta("Elige los apuntes, el número de preguntas y el formato del test.", "subtitulo"))
         cabecera.addLayout(textos, 1)
 
         self.selector = SelectorApuntes()
         self.preguntas = selector_preguntas()
+        self.formato_test = selector_formato_test()
         fila_preguntas = QHBoxLayout()
         fila_preguntas.setSpacing(12)
         titulo_preguntas = etiqueta("¿De cuántas preguntas?", "etiqueta_campo", ajustar=False)
         titulo_preguntas.setBuddy(self.preguntas)
         fila_preguntas.addWidget(titulo_preguntas)
         fila_preguntas.addWidget(self.preguntas)
+        fila_preguntas.addWidget(self.formato_test)
         fila_preguntas.addStretch()
         self.error = etiqueta("", "error")
         caja = tarjeta(etiqueta("¿Sobre qué quieres el test?", "etiqueta_campo"), self.selector,
@@ -75,6 +76,7 @@ class PantallaPrepararTest(Pagina):
         self.selector.cargar(self.ventana.carpeta, recinto.asignatura)
         # Se propone el número del último test de esta asignatura.
         self.preguntas.setValue(recinto.ultimo_cuestionario.get("preguntas_test_libre", NUM_PREGUNTAS))
+        self.formato_test.setCurrentIndex(int(bool(recinto.ultimo_cuestionario.get("verdadero_falso_libre"))))
         self.error.setText("")
         self.empezar.setFocus()
 
@@ -87,6 +89,9 @@ class PantallaPrepararTest(Pagina):
             return
         cuantas = self.preguntas.value()
         zoo = z.cargar(self.ventana.carpeta)
-        zoo.recinto(self.ventana.asignatura).ultimo_cuestionario["preguntas_test_libre"] = cuantas
+        preferencias = zoo.recinto(self.ventana.asignatura).ultimo_cuestionario
+        verdadero_falso = self.formato_test.currentIndex() == 1
+        preferencias["preguntas_test_libre"] = cuantas
+        preferencias["verdadero_falso_libre"] = verdadero_falso
         z.guardar(zoo, self.ventana.carpeta)
-        self.ventana.empezar_test_libre(elegidos, cuantas)
+        self.ventana.empezar_test_libre(elegidos, cuantas, verdadero_falso=verdadero_falso)

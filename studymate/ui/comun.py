@@ -164,6 +164,13 @@ class SelectorNumero(ComboSinRueda):
             self.setEditText(f"{minutos} {self.unidad}")
 
 
+def selector_formato_test() -> ComboSinRueda:
+    selector = ComboSinRueda()
+    selector.setAccessibleName("Formato del test")
+    selector.addItems(["Tres opciones", "Verdadero o falso"])
+    return selector
+
+
 def selector_preguntas(valor: int = NUM_PREGUNTAS) -> SelectorNumero:
     """Cuántas preguntas tiene el test: 5, 10, 15… en la lista, o el número que se escriba."""
     selector = SelectorNumero(list(OPCIONES_PREGUNTAS), MIN_PREGUNTAS, MAX_PREGUNTAS, "preguntas")

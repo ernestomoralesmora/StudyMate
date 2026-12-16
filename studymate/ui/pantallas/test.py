@@ -1,5 +1,5 @@
 """Test al final de un bloque o directo (RF16), del número de preguntas elegido. Se responde con el ratón o
-con las teclas A, B y C; Enter pasa a la siguiente."""
+con las teclas que se indican en pantalla. Enter pasa a la siguiente."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout
@@ -129,7 +129,7 @@ class PantallaTest(Pagina):
         n = self.ventana.preguntas_pedidas()
         self.explicacion.setText(
             f"Ahora toca el test: {n} preguntas sobre «{c.bloque.tema}». Tómate un momento, respira "
-            "y, cuando estés listo, empieza. Puedes responder con el ratón o con las teclas A, B y C.")
+            "y, cuando estés listo, empieza. Puedes responder con el ratón o con las teclas indicadas en cada pregunta.")
         for b in self.opciones:
             b.hide()
         self.siguiente.setText("Empezar el test  (Enter)")
@@ -171,10 +171,14 @@ class PantallaTest(Pagina):
     def _mostrar_pregunta(self) -> None:
         p = self.preguntas[self.actual]
         self.companero.set_expresion("pregunta")
+        cantidad = len(p["opciones"])
+        teclas = "A o B" if cantidad == 2 else "A, B o C"
         self.progreso.setText(f"Pregunta {self.actual + 1} de {len(self.preguntas)}  ·  "
-                              "responde con el ratón o con A, B y C")
+                              f"responde con el ratón o con {teclas}")
         self.enunciado.setText(p["enunciado"])
-        for letra, b, texto in zip(LETRAS, self.opciones, p["opciones"]):
+        for b in self.opciones[cantidad:]:
+            b.hide()
+        for b, texto in zip(self.opciones, p["opciones"]):
             b.setText(texto)
             _poner_estilo(b, "opcion")
             b.setEnabled(True)
@@ -190,6 +194,8 @@ class PantallaTest(Pagina):
         if self.respondida or self.terminado or not self.preguntas:
             return
         p = self.preguntas[self.actual]
+        if letra not in LETRAS[:len(p["opciones"])]:
+            return
         self.respuestas.append(letra)
         self.respondida = True
         acierto = letra == p["correcta"]
@@ -199,7 +205,8 @@ class PantallaTest(Pagina):
             elif l == letra:
                 _poner_estilo(b, "fallada")
         self.companero.set_expresion("feliz" if acierto else "triste")
-        self.explicacion.setText(("✓ ¡Correcto! " if acierto else f"✗ La correcta era la {p['correcta']}. ")
+        respuesta = p["opciones"][LETRAS.index(p["correcta"])]
+        self.explicacion.setText(("✓ ¡Correcto! " if acierto else f"✗ La respuesta era «{respuesta}». ")
                                  + p["explicacion"])
         self.siguiente.setEnabled(True)
         self.siguiente.setFocus()
