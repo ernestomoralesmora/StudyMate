@@ -373,6 +373,7 @@ studymate/
 │   ├── zoo_widget.py    # un recinto del zoo animado y el icono de cada animal
 │   ├── pintar.py        # pinta con QPainter las figuras de escena_zoo.py
 │   ├── dialogo_asignatura.py  # añadir una asignatura y elegir su animal
+│   ├── dialogo_guia.py  # guía de uso: botón «Guía» arriba a la derecha del zoo o F1
 │   ├── selector_apuntes.py    # subir y marcar los apuntes de cada asignatura
 │   └── pantallas/       # acceso, bienvenida (crear el zoo), zoo, elegir, cuestionario,
 │                        # plan, preparación, sesión, test, descanso, resumen e historial

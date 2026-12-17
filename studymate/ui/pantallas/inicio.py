@@ -1,7 +1,7 @@
 """Panel principal: el zoo (un recinto por asignatura), la última sesión y empezar a estudiar."""
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QInputDialog, QMessageBox, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
@@ -12,6 +12,7 @@ from .. import estilo
 from ..comun import Interruptor, Pagina, boton, etiqueta, preguntar, tarjeta
 from ..companero import Companero
 from ..dialogo_asignatura import DialogoAsignatura
+from ..dialogo_guia import DialogoGuia
 from ..zoo_widget import AnimalIcono, RecintoWidget
 
 
@@ -196,7 +197,12 @@ class PantallaInicio(Pagina):
         titulos.addWidget(self.subtitulo)
         cabecera.addWidget(self.companero)
         cabecera.addLayout(titulos, 1)
+        guia = boton("?  Guía", None, self._abrir_guia)
+        guia.setToolTip("Qué puedes hacer en StudyMate (F1)")
+        guia.setAccessibleName("Guía de uso")
+        cabecera.addWidget(guia, 0, Qt.AlignTop)
         cabecera.addWidget(boton("Cerrar sesión", None, ventana.cerrar_sesion), 0, Qt.AlignTop)
+        QShortcut(QKeySequence(Qt.Key_F1), self, self._abrir_guia)
 
         # Recintos (se rehacen cada vez que se muestra la pantalla).
         self.contenido = QWidget()
@@ -339,6 +345,9 @@ class PantallaInicio(Pagina):
         self.aviso_presentacion.show()
         z.guardar(zoo, self.ventana.carpeta)
         self.al_mostrar()
+
+    def _abrir_guia(self) -> None:
+        DialogoGuia(self).exec()
 
     def _renombrar(self) -> None:
         zoo = z.cargar(self.ventana.carpeta)
