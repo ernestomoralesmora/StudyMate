@@ -6,6 +6,7 @@ Al LLM solo se le envía texto: nunca imágenes de la cámara.
 
 import json
 import os
+import sys
 
 MODELO = "openai/gpt-oss-120b"
 
@@ -40,6 +41,21 @@ ESQUEMA_TEST = {
 }
 
 
+def _clave_groq() -> str:
+    clave = os.environ.get("GROQ_API_KEY", "").strip()
+    if clave or sys.platform != "win32":
+        return clave
+    # Una terminal ya abierta puede no haber heredado los cambios del usuario.
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as entorno:
+            valor, _ = winreg.QueryValueEx(entorno, "GROQ_API_KEY")
+    except OSError:
+        return ""
+    return valor.strip() if isinstance(valor, str) else ""
+
+
 def consultar_json(
     peticion: str,
     esquema: dict,
@@ -57,13 +73,14 @@ def consultar_json(
         raise ErrorConexionLLM(
             "Falta la librería groq: ejecuta pip install -r requirements.txt"
         ) from error
-    if not os.environ.get("GROQ_API_KEY"):
+    clave = _clave_groq()
+    if not clave:
         raise ErrorConexionLLM(
             "No está definida la variable GROQ_API_KEY (tras el setx, cierra y "
             "vuelve a abrir VS Code)"
         )
     try:
-        cliente = Groq()
+        cliente = Groq(api_key=clave)
         respuesta = cliente.chat.completions.create(
             model=MODELO,
             messages=[{"role": "user", "content": peticion}],
