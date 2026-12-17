@@ -166,6 +166,11 @@ def main() -> None:
     comprobar([(b.minutos_estudio, b.minutos_descanso) for b in cansado.bloques] == [(15, 2)] * 6 + [(15, 0)],
               "captura del 14/12 (2 h, 25 de concentración, muy cansado): 7 bloques de 15 con "
               "descansos de 2 (antes 16 y 15 min)")
+    p15 = perfil(tiempo_disponible_min=15, concentracion_min=15, cansancio=5, temas=["T1", "T2", "T3", "T4"])
+    dos = {"bloques": [bloque("T1, T2", 8, 2), bloque("T3, T4", 5, 0)], "justificacion": "x"}
+    plan = generar_plan(p15, lambda _: dos)
+    comprobar([(b.minutos_estudio, b.minutos_descanso) for b in plan.bloques] == [(7, 2), (6, 0)],
+              "vídeo del 17/12: el asistente hace 2 bloques de 8 y 5 min → 7 y 6 (lo más iguales posible)")
     justos = sobran = redondos = 0
     for t in range(10, 181):
         for c in (10, 15, 20, 25, 30, 45, 60):

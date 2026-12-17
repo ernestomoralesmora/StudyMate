@@ -204,12 +204,34 @@ def reparto_optimo(perfil: PerfilSesion) -> list[int]:
     return [e for e, _ in tiempos_optimos(perfil)]
 
 
+def tiempos_para(perfil: PerfilSesion, n: int) -> list[tuple[int, int]] | None:
+    """Los mejores tiempos con exactamente n bloques, lo más iguales posible: con cifras
+    redondas si caben y, si no, de minuto en minuto. None si no caben n bloques."""
+    tiempo = perfil.tiempo_disponible_min
+    maximo = max(MIN_ESTUDIO, min(duracion_maxima_bloque(perfil), tiempo))
+    for redondos in (True, False):
+        largo = bloque_redondo(maximo) if redondos else maximo
+        paso = 5 if redondos and largo >= 10 else 1
+        minimo = 10 if paso == 5 else MIN_ESTUDIO
+        for grande in range(largo, minimo - 1, -paso):
+            pequeno = max(minimo, grande - paso)
+            for largos in range(n, -1, -1):
+                tiempos = _con_descansos([grande] * largos + [pequeno] * (n - largos))
+                if _duracion(tiempos) <= tiempo:
+                    return tiempos
+    return None
+
+
 def poner_tiempos(plan: "Plan", perfil: PerfilSesion) -> None:
-    """Pone a los bloques los tiempos del mejor plan (si tiene ese número de bloques)."""
+    """Pone a los bloques los tiempos del mejor plan. Si el asistente ha hecho otro número
+    de bloques (por los temas), los mejores tiempos con ese número: así no salen bloques
+    de 5 y 8 min (vídeo del 17/12), sino 7 y 6."""
     tiempos = tiempos_optimos(perfil)
     if len(plan.bloques) != len(tiempos):
-        fijar_descansos(plan, perfil)
-        return
+        tiempos = tiempos_para(perfil, len(plan.bloques))
+        if tiempos is None:
+            fijar_descansos(plan, perfil)
+            return
     for b, (estudio, descanso) in zip(plan.bloques, tiempos):
         b.minutos_estudio, b.minutos_descanso = estudio, descanso
 

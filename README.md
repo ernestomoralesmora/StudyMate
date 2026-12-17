@@ -146,8 +146,10 @@ cada mano para que salga grande. Con eso, el fotograma sugiere un estado:
 
 Un móvil sobre la mesa, lejos de las manos, no cuenta.
 
-El estado solo cambia cuando la nueva situación se mantiene **1,5 segundos**. Los cortes
-de menos de 0,5 s (fallos sueltos del detector) no reinician la cuenta.
+El estado solo cambia cuando la nueva situación se mantiene **1,5 segundos** (AUSENTE,
+**3,5 s**: con la cabeza agachada la cara se pierde a ratos). Los cortes de menos de 0,5 s
+(fallos sueltos del detector) no reinician la cuenta. Al empezar o seguir la sesión, el
+estado es lo que se ve en ese momento (no empieza en «Ausente»).
 
 El temporizador solo suma en ESTUDIANDO.
 

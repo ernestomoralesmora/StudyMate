@@ -31,12 +31,15 @@ class MaquinaEstados:
     def __init__(
         self,
         margen_s: float = config.MARGEN_CAMBIO_S,
+        margen_ausente_s: float | None = config.MARGEN_AUSENTE_S,
         tolerancia_s: float = config.TOLERANCIA_FALLOS_S,
         estado_inicial: Estado = Estado.AUSENTE,
         margen_dudoso_s: float = config.MARGEN_DUDOSO_S,
         pausa_preguntas_s: float = config.PAUSA_ENTRE_PREGUNTAS_S,
     ):
         self.margen_s = margen_s
+        # AUSENTE espera más (la cara se pierde a ratos con la cabeza agachada).
+        self.margen_ausente_s = margen_s if margen_ausente_s is None else max(margen_s, margen_ausente_s)
         self.tolerancia_s = tolerancia_s
         self.margen_dudoso_s = margen_dudoso_s
         self.pausa_preguntas_s = pausa_preguntas_s
@@ -56,6 +59,16 @@ class MaquinaEstados:
         # cuánto tiempo de duda pasó antes de preguntar y en qué estado estaba.
         self.duda_previa_s = 0.0
         self.estado_antes_de_duda: Estado | None = None
+
+    def empezar_con(self, estado: Estado) -> None:
+        """Al empezar (o seguir tras el test o el descanso), el estado es lo que se ve ya.
+
+        Antes se arrancaba en AUSENTE y, aunque estuvieras sentado, la sesión empezaba
+        con «Ausente» y un pitido hasta que pasaba el margen.
+        """
+        if estado != Estado.DUDOSO:
+            self.estado = estado
+        self._pendiente = None
 
     def confirmar(self, estado: Estado, ahora: float) -> None:
         """El usuario ha resuelto la duda: pasa ya a `estado` (ESTUDIANDO o AUSENTE)."""
@@ -113,6 +126,8 @@ class MaquinaEstados:
 
         if self._pendiente == Estado.DUDOSO:
             margen = self.margen_dudoso_s if margen_dudoso_s is None else margen_dudoso_s
+        elif self._pendiente == Estado.AUSENTE:
+            margen = self.margen_ausente_s
         else:
             margen = self.margen_s
         if self._pendiente is not None and ahora - self._desde >= margen:

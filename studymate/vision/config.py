@@ -8,6 +8,10 @@ Todos los umbrales están aquí para poder ajustarlos sin tocar la lógica.
 # Antes 3 s: se notaba lento al coger el móvil o al irse. 1,5 s responde antes;
 # si aparecen pausas falsas por detecciones sueltas, subirlo un poco (2 s).
 MARGEN_CAMBIO_S = 1.5
+# AUSENTE necesita más: con la cabeza agachada sobre el papel la cara se pierde a
+# ratos. En el vídeo de prueba del 17/12 hubo 6 «ausencias» falsas de 1,3 a 2,8 s
+# estando sentado; las de verdad (levantarse) duraron 9 s o más.
+MARGEN_AUSENTE_S = 3.5
 
 # Diagnóstico: durante la preparación y la sesión se apuntan cada 0,5 s solo
 # NÚMEROS (estado, móvil, parecido, cambio…) en registros/diagnostico_*.csv,
@@ -95,7 +99,10 @@ SEGUNDOS_SIN_MANO_PREGUNTAR = 6.0  # sin mano: si sigue fuera este tiempo, se pr
 # con el vídeo de Pablo (móvil negro en mesa oscura): con el móvil en su sitio cambia
 # un 0-5 %; sin él, un 32-35 %.
 DIFERENCIA_PIXEL = 15           # distancia de color (Lab) para contar un píxel como cambiado
-CAMBIO_MAXIMO_ZONA = 0.15       # si cambia más de esta fracción de la zona, no está
+# Antes 0,15. Vídeo del 17/12: con el móvil en la zona el cambio es 0,00-0,05
+# (YOLO lo ve), pero con la zona VACÍA (móvil negro sobre mesa oscura) daba
+# 0,11-0,16, así que a veces se creía que seguía allí y no se paraba el tiempo.
+CAMBIO_MAXIMO_ZONA = 0.08
 # Si el móvil ha desaparecido de su zona sin que se viera una mano, se pregunta
 # tras estos segundos (además de SEGUNDOS_SIN_MANO_PREGUNTAR, que ya se esperaron).
 MARGEN_MOVIL_FUERA_S = 1.0

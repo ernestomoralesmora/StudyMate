@@ -120,7 +120,7 @@ def prueba_movil_en_zona():
 
     # Máquina: con el móvil fuera se pregunta a los 4 s (no a los 15) y aunque
     # se haya preguntado hace poco.
-    m, t = MaquinaEstados(margen_s=1.5, estado_inicial=E), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=1.5, estado_inicial=E), Temporizador()
     m.confirmar(E, 0.0)  # se respondió a otra duda hace nada...
     t_ = simular(m, t, E, 3, 0.0)  # ...y luego todo normal
     for _ in range(45):
@@ -128,7 +128,7 @@ def prueba_movil_en_zona():
         m.actualizar(D, t_, margen_dudoso_s=4.0, insistir=True)
     assert m.estado == D, m.estado
     # Sin insistir, esa misma duda no preguntaría (pausa de 10 min entre preguntas).
-    m2 = MaquinaEstados(margen_s=1.5, estado_inicial=E)
+    m2 = MaquinaEstados(margen_ausente_s=None, margen_s=1.5, estado_inicial=E)
     m2.confirmar(E, 0.0)
     t_ = simular(m2, Temporizador(), E, 3, 0.0)
     simular(m2, Temporizador(), D, 20, t_)
@@ -174,7 +174,7 @@ def prueba_reglas_mano():
 
 
 def prueba_margen():
-    m, t = MaquinaEstados(margen_s=3.0, estado_inicial=E), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=E), Temporizador()
     t_ = simular(m, t, E, 5, 0)
     t_ = simular(m, t, A, 2.5, t_)
     assert m.estado == E, "no debe cambiar antes de 3 s"
@@ -182,7 +182,7 @@ def prueba_margen():
     assert m.estado == A, "debe cambiar a los 3 s"
 
     # Fallos sueltos (1 de cada 5 fotogramas) no impiden el cambio.
-    m = MaquinaEstados(margen_s=3.0, estado_inicial=E)
+    m = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=E)
     tt = 0.0
     for i in range(40):
         tt += 1 / FPS
@@ -192,7 +192,7 @@ def prueba_margen():
 
 
 def prueba_temporizador():
-    m, t = MaquinaEstados(margen_s=3.0, estado_inicial=E), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=E), Temporizador()
     t_ = simular(m, t, E, 10, 0)
     t_ = simular(m, t, A, 20, t_)
     t_ = simular(m, t, E, 10, t_)
@@ -200,14 +200,14 @@ def prueba_temporizador():
     assert 19 <= t.estudiado_s <= 21, t.estudiado_s
 
     # DUDOSO: el tiempo queda pendiente y se suma si el usuario confirma.
-    m, t = MaquinaEstados(margen_s=3.0, estado_inicial=D), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=D), Temporizador()
     simular(m, t, D, 10, 0)
     assert t.estudiado_s == 0 and t.pendiente_s > 9 and t.esperando_confirmacion
     t.confirmar_dudoso(True)
     assert t.estudiado_s > 9 and t.pendiente_s == 0
 
     # Si dice que no, el pendiente se descarta.
-    m, t = MaquinaEstados(margen_s=3.0, estado_inicial=D), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=D), Temporizador()
     simular(m, t, D, 10, 0)
     t.confirmar_dudoso(False)
     assert t.estudiado_s == 0
@@ -222,7 +222,7 @@ def responder(m, t, estaba_estudiando, ahora):
 
 
 def prueba_preguntas():
-    m, t = MaquinaEstados(margen_s=3.0, estado_inicial=E), Temporizador()
+    m, t = MaquinaEstados(margen_ausente_s=None, margen_s=3.0, estado_inicial=E), Temporizador()
     t_ = simular(m, t, E, 5, 0)
 
     # Taparse la cara un rato no pregunta: hace falta duda durante 15 s.
@@ -261,6 +261,29 @@ def prueba_preguntas():
     print("OK  preguntas (S -> ESTUDIANDO, N -> AUSENTE, pocas preguntas)")
 
 
+def prueba_ausente_y_empezar():
+    # Con los valores de config: el móvil cambia a los 1,5 s; AUSENTE espera 3,5 s
+    # (la cara se pierde a ratos con la cabeza agachada: vídeo del 17/12).
+    m, t = MaquinaEstados(estado_inicial=E), Temporizador()
+    t_ = simular(m, t, E, 5, 0)
+    t_ = simular(m, t, A, 2.8, t_)
+    assert m.estado == E, "una «ausencia» de 2,8 s (cabeza agachada) no pausa"
+    t_ = simular(m, t, E, 2, t_)
+    t_ = simular(m, t, A, 4, t_)
+    assert m.estado == A, "levantarse de verdad sí pausa"
+    t_ = simular(m, t, E, 2, t_)
+    t_ = simular(m, t, M, 2, t_)
+    assert m.estado == M, "el móvil sigue cambiando a los 1,5 s"
+    # Al empezar la sesión, el estado es lo que se ve (no empieza en «Ausente»).
+    m = MaquinaEstados()
+    assert m.estado == A
+    m.empezar_con(E)
+    assert m.estado == E
+    m.empezar_con(D)
+    assert m.estado == E, "una duda al empezar no cambia nada"
+    print("OK  ausencias cortas, móvil rápido y estado al empezar")
+
+
 if __name__ == "__main__":
     prueba_clasificacion()
     prueba_reglas_mano()
@@ -269,4 +292,5 @@ if __name__ == "__main__":
     prueba_margen()
     prueba_temporizador()
     prueba_preguntas()
+    prueba_ausente_y_empezar()
     print("Todas las pruebas pasan.")

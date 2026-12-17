@@ -8,11 +8,13 @@ from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QScrollArea, QVBoxLa
 
 from studymate.gamificacion import zoo as z
 from studymate.gamificacion.calificacion import UMBRAL_MALA, UMBRAL_MUY_BUENA
-from studymate.vision.config import MARGEN_CAMBIO_S
+from studymate.vision.config import MARGEN_AUSENTE_S, MARGEN_CAMBIO_S
 
 from .comun import boton, etiqueta, tarjeta
 
-_SEGUNDOS = f"{MARGEN_CAMBIO_S:g}".replace(".", ",")
+
+def _s(segundos: float) -> str:
+    return f"{segundos:g}".replace(".", ",")
 
 # (título, [(subtítulo o "", texto)])
 SECCIONES = [
@@ -45,8 +47,9 @@ SECCIONES = [
         ("3. Prepara tu sitio", "Siéntate como vas a estudiar y deja el móvil en su zona, a la "
                                 "vista de la cámara. Cuando la aplicación lo encuentre, pulsa "
                                 "«Empezar la sesión» (o Enter). Hasta entonces no cuenta el tiempo."),
-        ("4. Estudiar", f"Solo tienes que estudiar. Si coges el móvil o te levantas, a los "
-                        f"{_SEGUNDOS} s suena un pitido y el tiempo del bloque se para; vuelve a "
+        ("4. Estudiar", f"Solo tienes que estudiar. Si coges el móvil (a los "
+                        f"{_s(MARGEN_CAMBIO_S)} s) o te levantas (a los {_s(MARGEN_AUSENTE_S)} s), "
+                        "suena un pitido y el tiempo del bloque se para; vuelve a "
                         "contar solo cuando regresas. Si la cámara no está segura, te pregunta "
                         "«¿Sigues estudiando?» (responde con S o N). Puedes minimizar StudyMate: "
                         "verás una ventana pequeña con el tiempo."),

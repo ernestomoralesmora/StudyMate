@@ -220,6 +220,8 @@ class MotorDeteccion(threading.Thread):
                 v.estado = SitioMovil.NO_ENCONTRADO  # no lo marcó: solo se vigila la mano
             elif v is not None and hasattr(v, "al_empezar_sesion"):
                 v.al_empezar_sesion()
+            if self._ultima is not None:
+                self.maquina.empezar_con(self._ultima.candidato)
             self.temporizador.reiniciar_reloj()
             self.en_sesion = True
 
