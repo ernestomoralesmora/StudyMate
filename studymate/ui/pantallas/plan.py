@@ -11,13 +11,22 @@ Si no convence, el estudiante puede:
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIntValidator
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from studymate.llm.plan import Bloque, Plan, ajustar_plan, maximo_a_mano
 
 from .. import estilo
 from ..comun import Pagina, boton, etiqueta, tarjeta
 from ..companero import Companero
+
+
+def _sin_aplastar(marco):
+    """Con muchos bloques, las tarjetas no se aplastan (se solapaban las letras): la lista
+    se desplaza en vez de encoger cada tarjeta por debajo de lo que necesita su texto."""
+    politica = marco.sizePolicy()
+    politica.setVerticalPolicy(QSizePolicy.Minimum)
+    marco.setSizePolicy(politica)
+    return marco
 
 
 class CampoMinutos(QLineEdit):
@@ -119,13 +128,13 @@ class PantallaPlan(Pagina):
             nombre.setTextFormat(Qt.PlainText)
             objetivo = etiqueta(b.objetivo)
             objetivo.setTextFormat(Qt.PlainText)
-            self.capa_contenido.addWidget(tarjeta(nombre, objetivo, etiqueta("  ·  ".join(partes), "nota"),
-                                                  espacio=6, margen=16))
+            self.capa_contenido.addWidget(_sin_aplastar(tarjeta(nombre, objetivo, etiqueta("  ·  ".join(partes), "nota"),
+                                                                espacio=6, margen=16)))
         if plan.justificacion:
             porque = etiqueta(plan.justificacion, "nota")
             porque.setTextFormat(Qt.PlainText)
-            self.capa_contenido.addWidget(tarjeta(etiqueta("POR QUÉ ESTE PLAN", "seccion"), porque))
-        self.capa_contenido.addWidget(self._tarjeta_otro_plan())
+            self.capa_contenido.addWidget(_sin_aplastar(tarjeta(etiqueta("POR QUÉ ESTE PLAN", "seccion"), porque)))
+        self.capa_contenido.addWidget(_sin_aplastar(self._tarjeta_otro_plan()))
         self.capa_contenido.addStretch()
         self.ajustar.setText("Editar manualmente")
         for b in (self.empezar, self.ajustar, self.volver):
