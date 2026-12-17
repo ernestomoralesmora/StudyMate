@@ -144,7 +144,8 @@ class VentanaPrincipal(QMainWindow):
         self.asignatura = asignatura
         self.ir("preparar_test")
 
-    def empezar_test_libre(self, elegidos: list[tuple[str, str]], cuantas: int = NUM_PREGUNTAS) -> None:
+    def empezar_test_libre(self, elegidos: list[tuple[str, str]], cuantas: int = NUM_PREGUNTAS,
+                           *, verdadero_falso: bool = False) -> None:
         """Pide `cuantas` preguntas SOLO sobre los apuntes elegidos (uno por tema) y abre el test."""
         if not elegidos:  # la pantalla ya lo impide: sin temas no hay test
             return
@@ -160,7 +161,8 @@ class VentanaPrincipal(QMainWindow):
                  "preguntas entre estos temas y pregunta solo por lo que está en estos apuntes.\n\n"
                  + "\n\n".join(partes))
         self._preguntas["libre"] = ("cargando", None)
-        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas), "libre",
+        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas,
+                                              verdadero_falso=verdadero_falso), "libre",
                      self._preguntas_listas, self._preguntas_fallo)
         self.ir("test")
 
@@ -457,6 +459,19 @@ class VentanaPrincipal(QMainWindow):
     def _preparar_test(self, indice: int) -> None:
         if not self.perfil.con_test or indice in self._preguntas:
             return
+        # Si se saltó un test mientras se generaba, espera su resultado para evitar duplicados.
+        if any(self._preguntas.get(i, (None, None))[0] == "cargando" for i in range(indice)):
+            self._preguntas[indice] = ("pendiente", None)
+            return
+        anteriores = tuple(
+            pregunta
+            for _, (estado, datos) in sorted(
+                (i, resultado) for i, resultado in self._preguntas.items()
+                if isinstance(i, int) and i < indice
+            )
+            if estado == "listo"
+            for pregunta in datos
+        )
         bloque = self.plan.bloques[indice]
         texto = (f"Tema del bloque: {bloque.tema}\nObjetivo del bloque: {bloque.objetivo}\n\n"
                  + (para_test(self.apuntes, bloque.tema, bloque.objetivo, preguntas_por_test(self.perfil))
@@ -464,15 +479,30 @@ class VentanaPrincipal(QMainWindow):
                     else "No hay apuntes: pregunta por los conceptos básicos de este tema."))
         self._preguntas[indice] = ("cargando", None)
         cuantas = preguntas_por_test(self.perfil)
-        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas), indice,
-                     self._preguntas_listas, self._preguntas_fallo)
+        verdadero_falso = self.perfil.verdadero_falso
+        self._lanzar(lambda: generar_preguntas(texto, consultar_groq, cuantas,
+                                              verdadero_falso=verdadero_falso,
+                                              preguntas_anteriores=anteriores),
+                     (indice, self._preguntas), self._preguntas_listas, self._preguntas_fallo)
 
-    def _preguntas_listas(self, indice, preguntas) -> None:
-        self._preguntas[indice] = ("listo", preguntas)
-        self._avisar_test()
+    def _preguntas_listas(self, etiqueta, preguntas) -> None:
+        self._guardar_preguntas(etiqueta, "listo", preguntas)
 
-    def _preguntas_fallo(self, indice, error: str) -> None:
-        self._preguntas[indice] = ("error", error)
+    def _preguntas_fallo(self, etiqueta, error: str) -> None:
+        self._guardar_preguntas(etiqueta, "error", error)
+
+    def _guardar_preguntas(self, etiqueta, estado, datos) -> None:
+        if etiqueta == "libre":
+            self._preguntas["libre"] = (estado, datos)
+        else:
+            indice, preguntas_sesion = etiqueta
+            if preguntas_sesion is not self._preguntas:
+                return
+            preguntas_sesion[indice] = (estado, datos)
+            actual = self.controlador.indice if self.controlador else None
+            if preguntas_sesion.get(actual, (None, None))[0] == "pendiente":
+                preguntas_sesion.pop(actual)
+                self._preparar_test(actual)
         self._avisar_test()
 
     def _avisar_test(self) -> None:

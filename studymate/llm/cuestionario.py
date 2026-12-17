@@ -51,6 +51,7 @@ class PerfilSesion:
     dispositivos_permitidos: list[str] = field(default_factory=list)  # claves de DISPOSITIVOS
     con_test: bool = True  # test al final de cada bloque (se puede desactivar)
     preguntas_test: int = NUM_PREGUNTAS  # preguntas de cada test (las elige el estudiante)
+    verdadero_falso: bool = False
     # Asignatura de la sesión: su recinto del zoo es el que cambia al terminar.
     asignatura: str = ""
     # Deja el móvil sobre la mesa a la vista de la cámara (se vigila su sitio).
