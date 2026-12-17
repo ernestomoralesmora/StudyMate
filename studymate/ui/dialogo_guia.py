@@ -50,8 +50,9 @@ SECCIONES = [
         ("4. Estudiar", f"Solo tienes que estudiar. Si coges el móvil (a los "
                         f"{_s(MARGEN_CAMBIO_S)} s) o te levantas (a los {_s(MARGEN_AUSENTE_S)} s), "
                         "suena un pitido y el tiempo del bloque se para; vuelve a "
-                        "contar solo cuando regresas. Si la cámara no está segura, te pregunta "
-                        "«¿Sigues estudiando?» (responde con S o N). Puedes minimizar StudyMate: "
+                        "contar solo cuando regresas. Si el móvil desaparece de su zona, el tiempo "
+                        "también se para hasta que lo dejes (o pulses «He guardado el móvil»). "
+                        "Puedes minimizar StudyMate: "
                         "verás una ventana pequeña con el tiempo."),
         ("5. Test", "Al acabar cada bloque, un test sobre esos apuntes. Responde con el ratón o "
                     "con las teclas A, B y C (A y B en verdadero o falso); Enter pasa a la "
@@ -81,8 +82,7 @@ SECCIONES = [
                          "básico. La cámara funciona igual; lo que no se puede es generar tests."),
     ]),
     ("Teclas útiles", [
-        ("", "F1: esta guía  ·  Enter: empezar o seguir  ·  A, B, C: responder el test  ·  "
-             "S / N: responder a «¿Sigues estudiando?»"),
+        ("", "F1: esta guía  ·  Enter: empezar o seguir  ·  A, B, C: responder el test"),
     ]),
 ]
 

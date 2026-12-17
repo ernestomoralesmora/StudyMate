@@ -15,7 +15,7 @@ from . import config
 from .camara import Camara
 from .detectores import Analizador
 from .estados import Estado, MaquinaEstados
-from .observacion import Observacion, SitioMovil, clasificar
+from .observacion import Observacion, SitioMovil, clasificar, sin_preguntar
 from .temporizador import Temporizador
 
 
@@ -129,6 +129,8 @@ class MotorDeteccion(threading.Thread):
             ahora = time.monotonic()
             obs = analizador.analizar(frame, int((ahora - inicio) * 1000))
             candidato = clasificar(obs, self.clases_permitidas)
+            if not config.PREGUNTAR_SI_DUDOSO:
+                candidato = sin_preguntar(candidato, obs)
 
             with self._cerrojo:
                 if self.en_sesion:

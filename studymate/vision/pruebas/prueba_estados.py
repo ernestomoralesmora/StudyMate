@@ -283,6 +283,14 @@ def prueba_ausente_y_empezar():
     assert m.estado == E, "una duda al empezar no cambia nada"
     print("OK  ausencias cortas, móvil rápido y estado al empezar")
 
+    # Sin preguntar «¿Sigues estudiando?» (17/12): las dudas se resuelven solas.
+    from studymate.vision.observacion import sin_preguntar
+    assert sin_preguntar(D, Observacion(manos=[(0, 0, 10, 10)])) == E, "en la duda, a favor"
+    assert sin_preguntar(D, Observacion(sitio_movil=SitioMovil.DESAPARECIDO)) == M, \
+        "móvil desaparecido de su zona: se para el tiempo"
+    assert sin_preguntar(A, Observacion()) == A and sin_preguntar(M, Observacion()) == M
+    print("OK  sin preguntar: las dudas se resuelven solas")
+
 
 if __name__ == "__main__":
     prueba_clasificacion()

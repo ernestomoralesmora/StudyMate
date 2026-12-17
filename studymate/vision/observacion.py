@@ -122,6 +122,15 @@ def marcar_cercania(
         d.cerca_de_mano = d.toca_mano and not d.descartado
 
 
+def sin_preguntar(candidato: Estado, obs: Observacion) -> Estado:
+    """Resuelve una duda sin preguntar al estudiante (ver PREGUNTAR_SI_DUDOSO)."""
+    if candidato != Estado.DUDOSO:
+        return candidato
+    if obs.sitio_movil == SitioMovil.DESAPARECIDO:
+        return Estado.USANDO_MOVIL  # el móvil no está en su zona: se para el tiempo
+    return Estado.ESTUDIANDO        # en la duda, a favor del estudiante
+
+
 def clasificar(
     obs: Observacion,
     clases_permitidas: frozenset[str] = frozenset(),

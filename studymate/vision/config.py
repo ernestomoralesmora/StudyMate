@@ -25,6 +25,11 @@ TOLERANCIA_FALLOS_S = 0.5
 # Entrar en DUDOSO implica preguntar al usuario, y eso distrae. Por eso:
 # la duda tiene que durar más que el resto de cambios antes de preguntar...
 MARGEN_DUDOSO_S = 15.0
+# 17/12: ya no se pregunta «¿Sigues estudiando?» (el aviso ocupaba mucho y no se veía
+# bien). Las dudas se resuelven solas: si el móvil ha desaparecido de su zona, se
+# para el tiempo (el panel lo dice y tiene «He guardado el móvil»); en el resto
+# (cara tapada, algo dudoso en la mano) se sigue contando como estudio.
+PREGUNTAR_SI_DUDOSO = False
 # ...y, tras responder, no se vuelve a preguntar en este tiempo (las dudas
 # nuevas se resuelven solas con la última respuesta).
 PAUSA_ENTRE_PREGUNTAS_S = 10 * 60

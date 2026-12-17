@@ -153,8 +153,13 @@ estado es lo que se ve en ese momento (no empieza en «Ausente»).
 
 El temporizador solo suma en ESTUDIANDO.
 
-DUDOSO significa que StudyMate te pregunta *¿Sigues estudiando?*. Como la pregunta
-distrae, sale poco:
+**En la aplicación ya no se pregunta** (17/12: el aviso ocupaba mucho y no se veía bien;
+`PREGUNTAR_SI_DUDOSO = False` en `config.py`). Las dudas se resuelven solas: si el móvil
+ha desaparecido de su zona, se para el tiempo como con «Usando el móvil» (el panel lo dice
+y tiene el botón «He guardado el móvil»); en el resto se sigue contando como estudio.
+
+Con `PREGUNTAR_SI_DUDOSO = True` (y en la prueba por consola), DUDOSO pregunta
+*¿Sigues estudiando?*. Como la pregunta distrae, sale poco:
 
 - Solo se pregunta si la duda dura **15 s** seguidos. Mientras tanto, el estado sigue
   como estaba.
@@ -205,8 +210,8 @@ cara a la cámara** (YOLO lo reconoce mucho mejor), o tumbado si no hay soporte
 2. **Mano cerca al salir.** Si había una mano junto a la zona justo cuando desapareció, es que
    **lo han cogido**; si no, puede ser que se haya movido un poco o un fallo de YOLO.
 3. **Esperar antes de avisar.** Con mano: «Usando el móvil» y aviso cuando lleva fuera 1,5 s
-   (+1,5 s de margen: unos 3 s). Sin mano: si sigue fuera 6 s, se pregunta «¿Sigues
-   estudiando?». Si YOLO ve el móvil en la mano varias imágenes seguidas, también cuenta.
+   (+1,5 s de margen: unos 3 s). Sin mano: si sigue fuera 6 s, también se para el tiempo
+   (antes se preguntaba «¿Sigues estudiando?»). Si YOLO ve el móvil en la mano varias imágenes seguidas, también cuenta.
 
 Para mirar la zona se usa el YOLO más preciso descargado (`MODELO_ZONA = "yolo_m"`, YOLO26m).
 
